@@ -52,6 +52,7 @@ static lv_obj_t *s_sw_airsp, *s_sw_iss, *s_sw_sonde, *s_sw_ships, *s_sw_taf;
 static lv_obj_t *s_ta_oaip, *s_ta_ais;
 static lv_obj_t *s_ta_carto, *s_ta_tileurl;
 static lv_obj_t *s_sw_route;
+static lv_obj_t *s_sw_trails;
 static lv_obj_t *s_slider_bright, *s_sw_clk12, *s_sw_brightctl;
 static lv_obj_t *s_dd_units, *s_dd_metar, *s_sw_cycle, *s_sw_nauto;
 static lv_obj_t *s_dd_amb_style;
@@ -349,6 +350,7 @@ static void save_cb(lv_event_t *e)
     cfg->pin_nearest = lv_obj_has_state(s_sw_pin_near, LV_STATE_CHECKED);
     cfg->rain_overlay = lv_obj_has_state(s_sw_rain, LV_STATE_CHECKED);
     cfg->show_route = lv_obj_has_state(s_sw_route, LV_STATE_CHECKED);
+    cfg->show_trails = lv_obj_has_state(s_sw_trails, LV_STATE_CHECKED);
     cfg->clock_12h = lv_obj_has_state(s_sw_clk12, LV_STATE_CHECKED);
 #ifndef APKFLIGHT
     if (s_slider_bright != NULL) {
@@ -703,6 +705,7 @@ void ui_settings_open(void)
     s_sw_ships = add_switch(p, L()->ships_lbl, 0, 716, cfg->ships_enabled);
     s_sw_taf = add_switch(p, L()->taf_lbl, 380, 716, cfg->taf_enabled);
     s_sw_route = add_switch(p, L()->route_lbl, 0, 768, cfg->show_route);
+    s_sw_trails = add_switch(p, L()->trails_lbl, 380, 768, cfg->show_trails);
 
     /* --- Integrations --- */
     p = tab_page(tv, L()->tab_integr);

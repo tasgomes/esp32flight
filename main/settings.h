@@ -76,6 +76,7 @@ typedef struct {
     char    track_id[12];     /* flight to follow anywhere: callsign, reg or hex */
     bool    track_on;         /* track mode: the screen shows only that flight */
     bool    smooth_motion;    /* dead-reckon + blend aircraft positions between polls */
+    bool    show_trails;      /* breadcrumb trails behind all aircraft on radar/ambient */
 } settings_t;
 
 /* Load from NVS (menuconfig values as first-boot defaults). Call once at
