@@ -2,6 +2,17 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.12-elecrow10` — 2026-11-29 17:28
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,287,904` bytes, sha256 `316ecb83bf`)
+- **Changes:**
+  - Keep selected aircraft trail at uniform 2 px width (still FR24 red-orange at full opacity on Radar and Ambient Sky Map) (main/ui.c).
+
+## `0.4.7+tgom.11-elecrow10` — 2026-11-29 17:21
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,287,904` bytes, sha256 `605e423fae`)
+- **Changes:**
+  - Selected aircraft keeps uniform size and turns FR24-style red-orange (#ff4d2e) on Radar and Ambient Sky Map (main/ui.c).
+  - Selected aircraft trail turns red-orange, 4 px wide at full opacity, raised above unselected trails/planes; smooth-motion tap hit-testing on Ambient Sky Map now uses displayed coordinates (main/ui.c).
+
 ## `0.4.7+tgom.10-elecrow10` — 2026-11-29 17:00
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,287,392` bytes, sha256 `babc49f555`)
 - **Changes:**
