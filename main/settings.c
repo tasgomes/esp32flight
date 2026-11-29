@@ -86,6 +86,7 @@ void settings_load(void)
     s_settings.local_merge = false;
     s_settings.track_id[0] = '\0';
     s_settings.track_on = false;
+    s_settings.smooth_motion = false;
     memset(s_settings.fav_name, 0, sizeof(s_settings.fav_name));
 
     nvs_handle_t h;
@@ -264,6 +265,9 @@ void settings_load(void)
     if (nvs_get_u8(h, "nauto", &b8) == ESP_OK) {
         s_settings.night_auto = b8 != 0;
     }
+    if (nvs_get_u8(h, "smooth", &b8) == ESP_OK) {
+        s_settings.smooth_motion = b8 != 0;
+    }
     for (int f = 0; f < 3; f++) {
         char key[12], val[64] = "";
         snprintf(key, sizeof(key), "fav%d", f);
@@ -356,6 +360,7 @@ esp_err_t settings_save(void)
     nvs_set_u8(h, "mdec", s_settings.metar_decoded ? 1 : 0);
     nvs_set_u8(h, "follow", s_settings.follow_mode ? 1 : 0);
     nvs_set_u8(h, "nauto", s_settings.night_auto ? 1 : 0);
+    nvs_set_u8(h, "smooth", s_settings.smooth_motion ? 1 : 0);
     for (int f = 0; f < 3; f++) {
         char key[12], val[64];
         snprintf(key, sizeof(key), "fav%d", f);

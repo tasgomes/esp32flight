@@ -75,6 +75,7 @@ typedef struct {
     bool    local_merge;      /* local receiver plus internet aggregators */
     char    track_id[12];     /* flight to follow anywhere: callsign, reg or hex */
     bool    track_on;         /* track mode: the screen shows only that flight */
+    bool    smooth_motion;    /* dead-reckon + blend aircraft positions between polls */
 } settings_t;
 
 /* Load from NVS (menuconfig values as first-boot defaults). Call once at
