@@ -171,8 +171,6 @@ static bool seen_insert(uint32_t key)
 
 static void stats_update(const aircraft_list_t *list)
 {
-    const aircraft_t *logged[MAX_AIRCRAFT];
-    int logged_n = 0;
     for (int i = 0; i < list->count; i++) {
         const aircraft_t *ac = &list->ac[i];
         bool tisb = ac->hex[0] == '~';
@@ -190,9 +188,7 @@ static void stats_update(const aircraft_list_t *list)
                 s_stats.hours[tm.tm_hour]++;
             }
             count_airline(ac);
-            if (logged_n < MAX_AIRCRAFT) {
-                logged[logged_n++] = ac;
-            }
+            obslog_append(ac, NULL);
 
             if (flight_is_interesting(ac, settings_get()->watch_regs)) {
                 char msg[128];
@@ -221,9 +217,6 @@ static void stats_update(const aircraft_list_t *list)
             strlcpy(s_stats.max_dist_cs, ac->callsign[0] ? ac->callsign : ac->hex,
                     sizeof(s_stats.max_dist_cs));
         }
-    }
-    if (logged_n > 0) {
-        obslog_append_batch(logged, logged_n);
     }
 }
 
