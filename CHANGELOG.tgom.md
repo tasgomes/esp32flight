@@ -2,6 +2,11 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.18-elecrow10` — 2026-11-30 00:00
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,292,416` bytes, sha256 `2f5103ae89`)
+- **Changes:**
+  - Added Wake-up display mode (wake_display + wake_radius_nm slider 1-250 nm in Settings Display tab and Web panel): sleeps backlight when no filtered aircraft is within wake radius, wakes directly onto Radar focused on the closest aircraft with its bottom info card open (including during night hours), uses an 18 s exit grace, and re-arms after 30 s of touch inactivity (main/settings.h, main/settings.c, main/lang.h, main/lang.c, main/ui_settings.h, main/ui_settings.c, main/web_server.c, main/ui.c).
+
 ## `0.4.7+tgom.17-elecrow10` — 2026-11-29 23:14
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,289,504` bytes, sha256 `29c3435187`)
 - **Changes:**
