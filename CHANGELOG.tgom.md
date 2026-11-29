@@ -2,6 +2,25 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.9-elecrow10` — 2026-11-29 16:48
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,287,008` bytes, sha256 `3fdafffe75`)
+- **Changes:**
+  - Added opt-in Aircraft trails setting (off by default, NVS key 'trails') in touchscreen Settings (Filters/Layers tab) and Web panel (Filters card), localized for EN/PL/HU.
+  - Rendered altitude-colored trails behind all visible aircraft on Radar (map & polar) and Ambient sky-map screensaver, keeping trail tips aligned behind smoothly gliding planes (main/ui.c).
+  - Clarified Smooth motion (~8s delay) wording in Settings and Web panel (main/lang.c, main/web_server.c).
+
+## `0.4.7+tgom.8-elecrow10` — 2026-11-29 16:29
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,282,896` bytes, sha256 `cd457d21b1`)
+- **Changes:**
+  - Switched Smooth aircraft motion from dead-reckoning to FR24-style chord-clamped cubic Hermite interpolation between consecutive fixes (u in [0..1]) with path-tangent heading alignment so aircraft never fly backwards or crab sideways on turns/stale fixes (main/ui.c, main/web_server.c).
+
+## `0.4.7+tgom.7-elecrow10` — 2026-11-29 16:10
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,281,040` bytes, sha256 `88f12b49bb`)
+- **Changes:**
+  - Added opt-in Smooth aircraft motion setting (off by default, NVS key 'smooth') in touchscreen Settings (System tab) and Web panel (Display card), localized for EN/PL/HU.
+  - Implemented 10 Hz hybrid dead-reckoning + soft exponential error blending in ui.c (with ADS-B track_rate and seen_pos support) across Radar, Ambient, and Detail map views.
+  - Reverted obslog batching experiment on develop.
+
 ## `0.4.7+tgom.6-elecrow10` — 2026-11-29 15:52
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,272,864` bytes, sha256 `d50b3f9290`)
 - **Changes:**
