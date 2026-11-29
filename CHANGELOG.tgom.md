@@ -2,6 +2,12 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.10-elecrow10` — 2026-11-29 17:00
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,287,392` bytes, sha256 `babc49f555`)
+- **Changes:**
+  - Extended aircraft trail history to ~15 minutes (TRAIL_LEN = 114 at 8 s polling) and moved trail storage to PSRAM to save ~20 KB internal RAM (main/trails.h, main/trails.c, main/ui.c, main/ui_map.c).
+  - Made Settings switch labels clickable, expanded switch touch hitboxes (+12 px), and added bottom scroll padding on the Filters tab so Aircraft trails is easy to tap (main/ui_settings.c).
+
 ## `0.4.7+tgom.9-elecrow10` — 2026-11-29 16:48
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,287,008` bytes, sha256 `3fdafffe75`)
 - **Changes:**
