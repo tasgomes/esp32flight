@@ -13,6 +13,12 @@ esp_err_t flight_fetch_nearby(double lat, double lon, int radius_nm, aircraft_li
  * when it is not airborne / not seen right now. */
 esp_err_t flight_fetch_track(const char *id, double lat, double lon, aircraft_t *out);
 
+/* Shared backoff state for api.adsb.lol (source 0): routes.c checks this
+ * before hitting /api/0/routeset and notifies us on HTTP 429 so route
+ * lookups don't keep poking a rate-limited host during cooldown. */
+bool flight_adsblol_parked(void);
+void flight_adsblol_park(int hold_ms, const char *reason);
+
 /* Airline-shaped traffic heuristic (AAA123 callsign + non-light category). */
 bool flight_is_airline(const aircraft_t *ac);
 

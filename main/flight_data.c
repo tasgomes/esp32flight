@@ -320,6 +320,21 @@ static void park_if_refused(int src, esp_err_t err, int64_t now_ms)
              src, status, (int)(hold_ms / 60000));
 }
 
+bool flight_adsblol_parked(void)
+{
+    return esp_timer_get_time() / 1000 < s_parked_until_ms[0];
+}
+
+void flight_adsblol_park(int hold_ms, const char *reason)
+{
+    int64_t until = esp_timer_get_time() / 1000 + hold_ms;
+    if (until > s_parked_until_ms[0]) {
+        s_parked_until_ms[0] = until;
+        ESP_LOGW(TAG, "source 0 parked for %d min (%s)",
+                 hold_ms / 60000, reason ? reason : "backoff");
+    }
+}
+
 /* Internet aggregators, in preference order, with the union pass. */
 static esp_err_t fetch_internet(double lat, double lon, int radius_nm,
                                 aircraft_list_t *out, char *buf)

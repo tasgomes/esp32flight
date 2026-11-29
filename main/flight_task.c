@@ -784,7 +784,7 @@ static void flight_task(void *arg)
             int pending = 0;
             for (int i = 0; i < top; i++) {
                 const aircraft_t *ac = &list->ac[i];
-                if (ac->callsign[0] == '\0') {
+                if (ac->callsign[0] == '\0' || !flight_is_airline(ac)) {
                     continue;
                 }
                 /* evict cached routes the current geometry refutes */
@@ -809,7 +809,8 @@ static void flight_task(void *arg)
             int lookups = 0;
             for (int i = 0; i < top && lookups < MAX_ROUTE_LOOKUPS_PER_CYCLE; i++) {
                 const char *cs = list->ac[i].callsign;
-                if (cs[0] != '\0' && routes_get_cached(cs) == NULL) {
+                if (cs[0] != '\0' && flight_is_airline(&list->ac[i]) &&
+                    routes_get_cached(cs) == NULL) {
                     routes_fetch(cs, list->ac[i].lat, list->ac[i].lon, list->ac[i].has_pos,
                                  list->ac[i].track_deg, list->ac[i].gs_kts,
                                  list->ac[i].baro_rate_fpm);
@@ -1017,7 +1018,15 @@ static void flight_task(void *arg)
             airspace_poll(lat, lon);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(CONFIG_CANFLIGHT_POLL_SECONDS * 1000));
+        /* Fixed-rate pacing anchored to tick_ms so short route/layer fetches
+         * do not drift the poll interval, with a 1 s breather floor after
+         * long cycles so APIs are never back-to-back hammered. */
+        int64_t elapsed_ms = esp_timer_get_time() / 1000 - tick_ms;
+        int64_t wait_ms = (int64_t)CONFIG_CANFLIGHT_POLL_SECONDS * 1000 - elapsed_ms;
+        if (wait_ms < 1000) {
+            wait_ms = 1000;
+        }
+        vTaskDelay(pdMS_TO_TICKS((uint32_t)wait_ms));
     }
 }
 

@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "airports.h"
 #include "esp_timer.h"
+#include "flight_data.h"
 #include "geo_math.h"
 #include "http_util.h"
 #include "esp_http_client.h"
@@ -242,9 +243,16 @@ static bool hexdb_airport(char *buf, const char *icao, airport_t *ap)
 
 /* adsb.lol routeset: crowd-sourced callsign->route with server-side
  * position plausibility. Better coverage of US carriers than adsbdb. */
+static int64_t s_routeset_parked_until_ms;
+
 static void lol_routeset(char *buf, route_info_t *slot,
                          double ac_lat, double ac_lon, bool has_pos)
 {
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    if (flight_adsblol_parked() || now_ms < s_routeset_parked_until_ms) {
+        return;
+    }
+
     char body[160];
     if (has_pos) {
         snprintf(body, sizeof(body),
@@ -255,8 +263,21 @@ static void lol_routeset(char *buf, route_info_t *slot,
                  "{\"planes\":[{\"callsign\":\"%s\",\"lat\":0,\"lng\":0}]}",
                  slot->callsign);
     }
-    if (http_post_to_buffer_t("https://api.adsb.lol/api/0/routeset", body,
-                            buf, 8192, 5000) != ESP_OK) {
+    esp_err_t err = http_post_to_buffer_t("https://api.adsb.lol/api/0/routeset", body,
+                                          buf, 8192, 5000);
+    if (err != ESP_OK) {
+        int status = err - ESP_ERR_HTTP_BASE;
+        if (status == 429) {
+            s_routeset_parked_until_ms = now_ms + 5LL * 60 * 1000;
+            flight_adsblol_park(5 * 60 * 1000, "routeset HTTP 429");
+        } else if (status == 401 || status == 403) {
+            s_routeset_parked_until_ms = now_ms + 6LL * 3600 * 1000;
+            ESP_LOGW(TAG, "adsb.lol routeset HTTP %d, parked for 6 h", status);
+        } else if (status < 200 || status >= 500) {
+            s_routeset_parked_until_ms = now_ms + 5LL * 60 * 1000;
+            ESP_LOGW(TAG, "adsb.lol routeset unreachable (%s), parked for 5 min",
+                     esp_err_to_name(err));
+        }
         return;
     }
     cJSON *root = cJSON_Parse(buf);
