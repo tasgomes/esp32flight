@@ -77,6 +77,8 @@ typedef struct {
     bool    track_on;         /* track mode: the screen shows only that flight */
     bool    smooth_motion;    /* dead-reckon + blend aircraft positions between polls */
     bool    show_trails;      /* breadcrumb trails behind all aircraft on radar/ambient */
+    bool    wake_display;     /* keep screen off until a plane enters wake_radius_nm */
+    int     wake_radius_nm;   /* proximity radius (nm) that wakes the display */
 } settings_t;
 
 /* Load from NVS (menuconfig values as first-boot defaults). Call once at
