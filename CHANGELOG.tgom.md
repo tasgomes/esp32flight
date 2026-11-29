@@ -2,6 +2,18 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.14-elecrow10` — 2026-11-29 17:52
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,288,544` bytes, sha256 `3e0f403624`)
+- **Changes:**
+  - Route Map (VIEW_MAP) now shows a 5 s world-map overview while zooming tiles load in the background, then reveals the zoomed route/rain map for 10 s (15 s total per flight) before auto-cycling (main/ui.c).
+  - Fixed emb_release() freeing boot-allocated s_emb_tiles so Route Map zoomed tiles keep working after switching away and returning to Route Map (main/ui.c).
+
+## `0.4.7+tgom.13-elecrow10` — 2026-11-29 17:43
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,288,032` bytes, sha256 `0cee97244f`)
+- **Changes:**
+  - Auto-cycle interval raised to 10 s on Radar and 30 s on Route Map (counted after map tiles finish loading), with a 30 s hold after any manual selection/touch (main/ui.c).
+  - Fixed Route Map (VIEW_MAP) tile-loading race so auto-cycle never switches planes mid-download and stale in-flight tiles are discarded instead of flashing over a newly selected flight (main/ui.c).
+
 ## `0.4.7+tgom.12-elecrow10` — 2026-11-29 17:28
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,287,904` bytes, sha256 `316ecb83bf`)
 - **Changes:**
