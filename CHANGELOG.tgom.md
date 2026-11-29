@@ -2,6 +2,16 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.17-elecrow10` — 2026-11-29 23:14
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,289,504` bytes, sha256 `29c3435187`)
+- **Changes:**
+  - Radar bottom info card now stays hidden until you tap a flight (on Radar or in the left list), toggles off when tapping the same flight again, and auto-hides when entering Radar or resuming auto-cycle (main/ui.c).
+
+## `0.4.7+tgom.16-elecrow10` — 2026-11-29 23:05
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,289,504` bytes, sha256 `a4e2039256`)
+- **Changes:**
+  - Replaced floating selected-plane bubbles on Radar and Ambient Sky Map with a static bottom-left flight info card showing logo, callsign, airline/type, City CODE (CC) origin/destination, progress bar, altitude, speed, % complete, km to go, and ETA (main/ui.c).
+
 ## `0.4.7+tgom.15-elecrow10` — 2026-11-29 18:01
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,288,544` bytes, sha256 `84d034614b`)
 - **Changes:**
