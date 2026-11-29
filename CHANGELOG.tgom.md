@@ -2,6 +2,11 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.15-elecrow10` — 2026-11-29 18:01
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,288,544` bytes, sha256 `84d034614b`)
+- **Changes:**
+  - Moved route label (e.g. ZRH > BUD) in the left flight list right below the aircraft type and increased row height to 68 px so altitude/speed/distance never overlaps the route (main/ui.c).
+
 ## `0.4.7+tgom.14-elecrow10` — 2026-11-29 17:52
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,288,544` bytes, sha256 `3e0f403624`)
 - **Changes:**
