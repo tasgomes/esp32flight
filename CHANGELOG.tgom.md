@@ -2,6 +2,17 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.20-elecrow10` — 2026-12-03 20:49
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,293,712` bytes, sha256 `5efb733319`)
+- **Changes:**
+  - Fetch ADS-B traffic at 2.15x radius_nm (capped at 250 nm) so Radar and Ambient Sky Map fill the full 1024x600 screen with aircraft and 15-min trails while keeping the subtle radius_nm circle as a distance reference (main/flight_task.c, main/ui.c).
+  - Keep stats, spotting log, alerts, FlightAware, header count, left list, auto-cycle, MQTT, and web panel strictly scoped to radius_nm, while allowing any visible plane outside the circle to be tapped on Radar or Ambient to inspect its info card (main/flight_task.c, main/ui.c).
+
+## `0.4.7+tgom.19-elecrow10` — 2026-12-03 20:31
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,292,416` bytes, sha256 `f07b01e937`)
+- **Changes:**
+  - Keep the Radar bottom flight info card open when auto-cycle switches to the next flight; it now only closes when you tap the currently selected plane again (main/ui.c).
+
 ## `0.4.7+tgom.18-elecrow10` — 2026-11-30 00:00
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,292,416` bytes, sha256 `2f5103ae89`)
 - **Changes:**
