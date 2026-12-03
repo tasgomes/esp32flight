@@ -699,9 +699,19 @@ static void flight_task(void *arg)
             last_weather_ms = -1;
         }
 #endif
+        /* Fetch wide enough to fill the entire 1024x600 map rectangle (corners
+         * are ~2.15x the vertical radius_nm span); services below stay scoped
+         * to the configured radius_nm while Radar and Ambient draw full-screen. */
+        int fetch_radius_nm = (int)(radius_nm * 2.15f + 0.99f);
+        if (fetch_radius_nm > 250) {
+            fetch_radius_nm = 250;
+        }
+        if (fetch_radius_nm < radius_nm) {
+            fetch_radius_nm = radius_nm;
+        }
         /* Aircraft first: everything else (weather, layers, update check)
          * runs after the fetch + render, so it can never delay positions. */
-        esp_err_t err = flight_fetch_nearby(lat, lon, radius_nm, list);
+        esp_err_t err = flight_fetch_nearby(lat, lon, fetch_radius_nm, list);
         /* Track mode (one flight anywhere, e.g. family on board): when it
          * is in the air the screen shows only that flight, otherwise the
          * normal sky with a note in the header. A miss is re-asked once a
@@ -794,6 +804,15 @@ static void flight_task(void *arg)
                     pending++;
                 }
             }
+            int full_count = list->count;
+            int in_rad_count = full_count;
+            if (!tracking) {
+                in_rad_count = 0;
+                while (in_rad_count < full_count &&
+                       list->ac[in_rad_count].dist_nm <= (float)radius_nm) {
+                    in_rad_count++;
+                }
+            }
             bool early_render = (pending > 0 || !first_shown) && list->count > 0;
             if (early_render) {
                 /* Fresh positions hit the screen before route enrichment:
@@ -803,7 +822,9 @@ static void flight_task(void *arg)
                     ui_update(list);
                     lvgl_port_unlock();
                 }
+                list->count = in_rad_count;
                 publish_web_state(list, &wx, lat, lon, city, radius_nm);
+                list->count = full_count;
             }
 
             int lookups = 0;
@@ -850,7 +871,7 @@ static void flight_task(void *arg)
                 char selhex[ICAO_HEX_LEN];
                 ui_selected_hex(selhex, sizeof(selhex));
                 int pick = -1;
-                for (int i = 0; i < list->count && selhex[0]; i++) {
+                for (int i = 0; i < in_rad_count && selhex[0]; i++) {
                     if (strcmp(list->ac[i].hex, selhex) == 0) {
                         if (flight_is_airline(&list->ac[i]) &&
                             faflight_get_cached(list->ac[i].callsign) == NULL) {
@@ -859,7 +880,7 @@ static void flight_task(void *arg)
                         break;
                     }
                 }
-                for (int i = 0, n = 0; pick < 0 && i < list->count && n < 3; i++) {
+                for (int i = 0, n = 0; pick < 0 && i < in_rad_count && n < 3; i++) {
                     if (!flight_is_airline(&list->ac[i])) {
                         continue;
                     }
@@ -892,10 +913,20 @@ static void flight_task(void *arg)
                     }
                 }
                 list->count = w;
+                full_count = w;
+                in_rad_count = 0;
+                while (in_rad_count < full_count &&
+                       list->ac[in_rad_count].dist_nm <= (float)radius_nm) {
+                    in_rad_count++;
+                }
             }
 
-            stats_update(list);
+            /* Trails and map sprites see the full visible screen; stats,
+             * alerts, status count, web list, and MQTT stay scoped to radius_nm. */
             trails_update(list);
+
+            list->count = in_rad_count;
+            stats_update(list);
 
             const aircraft_t *emergency = find_emergency(list);
             if (emergency != NULL) {
@@ -917,6 +948,7 @@ static void flight_task(void *arg)
                          city[0] ? city : "home", list->count,
                          (int)(radius_nm * 1.852));
             }
+            list->count = full_count;
             if (lvgl_port_lock(2000)) {
                 ui_set_status_alert(emergency != NULL);
                 ui_set_status(status);
@@ -925,6 +957,7 @@ static void flight_task(void *arg)
             }
             /* the early publish already carried this cycle's positions;
              * repeat only when enrichment could have changed anything */
+            list->count = in_rad_count;
             if (!early_render || lookups > 0) {
                 publish_web_state(list, &wx, lat, lon, city, radius_nm);
             }
@@ -950,6 +983,7 @@ static void flight_task(void *arg)
                          "\"fa_calls\":%d,\"fa_cost\":%.2f}", s_stats.unique,
                          fa_used, fa_used * FA_COST_PER_CALL);
             }
+            list->count = full_count;
             mqtt_pub_state(mq);
         } else {
             consecutive_failures++;
