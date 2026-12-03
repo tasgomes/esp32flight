@@ -2,6 +2,12 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.21-elecrow10` — 2026-12-03 22:47
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,314,864` bytes, sha256 `3135a8f5bf`)
+- **Changes:**
+  - Added clickable 3-letter IATA airport tags positioned just below runway strips (+12 px) on both Radar and Ambient Sky Map, with direct label hit-testing and online fallback resolution (route cache, batch `aviationweather.gov`, and `hexdb.io`) plus Unicode punctuation sanitization for `font_pl_*` (main/airports.h, main/airports.c, main/runways.h, main/runways.c, main/ui.c).
+  - Added a bottom-left airport detail overlay card (mutually exclusive with the flight card) showing real airport name, IATA code, city, full country name, distance, elevation, local time, sorted human-readable runways with lengths, clean Open-Meteo weather (temperature, condition icon/label, wind), and live Inbound/Outbound route lists with city, country, and airport code (main/weather.h, main/weather.c, main/metar.h, main/metar.c, main/ui.c).
+
 ## `0.4.7+tgom.20-elecrow10` — 2026-12-03 20:49
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,293,712` bytes, sha256 `5efb733319`)
 - **Changes:**
