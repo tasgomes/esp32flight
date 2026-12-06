@@ -2,6 +2,16 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.7+tgom.23-elecrow10` — 2026-12-06 10:06
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,317,776` bytes, sha256 `e94a47d23e`)
+- **Changes:**
+  - Smooth Flightradar24 altitude-gradient trails across Radar, Ambient Sky Map, and Route Map (embedded + full-screen): per-point altitude history in PSRAM, smooth FR24 color scale (white -> yellow -> lime -> green -> cyan -> blue -> purple -> magenta-red), and selected trails keep their altitude gradient at 100% opacity and 3 px width while the selected aircraft icon highlights red-orange
+
+## `0.4.7+tgom.22-elecrow10` — 2026-12-06 09:53
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,315,792` bytes, sha256 `590838ef58`)
+- **Changes:**
+  - Map Swiss Air-Rescue Rega helicopters (RGA01..RGA19) to 'Rega (Swiss Air-Rescue)' instead of defunct Royal Ghanaian Airlines, classify them as helicopters (skipping bogus airline route lookups), and render a built-in red/white Swiss-cross Rega logo badge
+
 ## `0.4.7+tgom.21-elecrow10` — 2026-12-03 22:47
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,314,864` bytes, sha256 `3135a8f5bf`)
 - **Changes:**
