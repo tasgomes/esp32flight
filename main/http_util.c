@@ -86,7 +86,7 @@ static esp_err_t get_with_hdr_t(const char *url, char *buf, size_t buf_size, siz
         return err;
     }
     if (status < 200 || status >= 300) {
-        ESP_LOGW(TAG, "GET %s -> HTTP %d", url, status);
+        ESP_LOGW(TAG, "GET %s -> HTTP %d: %.160s", url, status, buf);
         return ESP_ERR_HTTP_BASE + status;
     }
     if (sink.overflow) {
@@ -94,6 +94,58 @@ static esp_err_t get_with_hdr_t(const char *url, char *buf, size_t buf_size, siz
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+esp_err_t http_get_stream(const char *url, const char *hdr_key, const char *hdr_val,
+                          http_chunk_cb_t cb, void *ctx, int timeout_ms)
+{
+    esp_http_client_config_t config = {
+        .url = url,
+        .timeout_ms = timeout_ms,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .user_agent = "esp32flight/0.4 (+https://github.com/theqkash/esp32flight)",
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client == NULL) {
+        return ESP_FAIL;
+    }
+    if (hdr_key != NULL && hdr_val != NULL) {
+        esp_http_client_set_header(client, hdr_key, hdr_val);
+    }
+    esp_err_t err = esp_http_client_open(client, 0);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "GET %s failed: %s", url, esp_err_to_name(err));
+        esp_http_client_cleanup(client);
+        return err;
+    }
+    if (esp_http_client_fetch_headers(client) < 0) {
+        err = ESP_FAIL;
+    } else {
+        int status = esp_http_client_get_status_code(client);
+        if (status < 200 || status >= 300) {
+            ESP_LOGW(TAG, "GET %s -> HTTP %d", url, status);
+            err = ESP_ERR_HTTP_BASE + status;
+        }
+    }
+    char chunk[1024];
+    while (err == ESP_OK) {
+        int n = esp_http_client_read(client, chunk, sizeof(chunk));
+        if (n < 0) {
+            ESP_LOGW(TAG, "GET %s: read failed", url);
+            err = ESP_FAIL;
+        } else if (n == 0) {
+            if (!esp_http_client_is_complete_data_received(client)) {
+                ESP_LOGW(TAG, "GET %s: body cut short", url);
+                err = ESP_FAIL;
+            }
+            break;
+        } else if (!cb(chunk, (size_t)n, ctx)) {
+            break;   /* caller has what it needs */
+        }
+    }
+    esp_http_client_close(client);
+    esp_http_client_cleanup(client);
+    return err;
 }
 
 esp_err_t http_post_to_buffer(const char *url, const char *body,
@@ -174,6 +226,18 @@ esp_err_t http_get_keepalive(int slot, const char *url,
     return http_get_keepalive_t(slot, url, buf, buf_size, out_len, 12000);
 }
 
+static const char *s_ka_hdr_key[HTTP_KEEPALIVE_SLOTS];
+static const char *s_ka_hdr_val[HTTP_KEEPALIVE_SLOTS];
+
+void http_keepalive_set_header(int slot, const char *key, const char *val)
+{
+    if (slot < 0 || slot >= HTTP_KEEPALIVE_SLOTS) {
+        return;
+    }
+    s_ka_hdr_key[slot] = key;
+    s_ka_hdr_val[slot] = (val != NULL && val[0] != '\0') ? val : NULL;
+}
+
 esp_err_t http_get_keepalive_t(int slot, const char *url,
                                char *buf, size_t buf_size, size_t *out_len,
                                int timeout_ms)
@@ -206,6 +270,13 @@ retry_fresh:
         }
     } else {
         esp_http_client_set_url(s_ka_client[slot], url);
+    }
+    if (s_ka_hdr_key[slot] != NULL) {
+        if (s_ka_hdr_val[slot] != NULL) {
+            esp_http_client_set_header(s_ka_client[slot], s_ka_hdr_key[slot], s_ka_hdr_val[slot]);
+        } else {
+            esp_http_client_delete_header(s_ka_client[slot], s_ka_hdr_key[slot]);
+        }
     }
 
     esp_err_t err = esp_http_client_perform(s_ka_client[slot]);

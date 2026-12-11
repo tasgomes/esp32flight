@@ -26,12 +26,12 @@
 > **FlightAware users:** firmware before 0.4.7 could burn through AeroAPI credits very quickly (#37). 0.4.7 puts every FlightAware call under a monthly budget you set (900 by default, inside the free Personal credit), shows the calls and an estimated cost in the web panel and Home Assistant, and only looks up the flight you are watching. Update before you put a key back in.
 
 
-| | |
-|---|---|
-| ![flight details](docs/detail.png) | ![forest theme](docs/detail-forest.png) |
-| ![radar view](docs/radar.png) | ![retro radar with rain](docs/retro.png) |
-| ![ambient mode with rain radar](docs/ambient-mode.png) | ![route map](docs/route-map.png) |
-| ![aircraft photo](docs/photo.png) | ![web panel](docs/web-panel.png) |
+<table>
+<tr><td width="50%"><img src="docs/detail.png" alt="flight details" width="420"></td><td width="50%"><img src="docs/detail-forest.png" alt="forest theme" width="420"></td></tr>
+<tr><td width="50%"><img src="docs/radar.png" alt="radar view" width="420"></td><td width="50%"><img src="docs/retro.png" alt="retro radar with rain" width="420"></td></tr>
+<tr><td width="50%"><img src="docs/ambient-mode.png" alt="ambient mode with rain radar" width="420"></td><td width="50%"><img src="docs/route-map.png" alt="route map" width="420"></td></tr>
+<tr><td width="50%"><img src="docs/photo.png" alt="aircraft photo" width="420"></td><td width="50%"><img src="docs/web-panel.png" alt="web panel" width="420"></td></tr>
+</table>
 
 ## Quick start
 
@@ -52,14 +52,21 @@ No board at hand? The same radar also ships as an [Android app](#android-app).
 - Spotter line: which way to look (compass + elevation) and a flyover prediction ("passes you in ~3 min at 1.2 km")
 - Five views: list + details, ambient auto-cycling mode, radar on a real map of your area with runway strips of nearby airports, session stats (hourly chart, top airlines, daily records, METAR raw or decoded), retro CRT radar
 - Optional extra objects on the radar: the ISS when it crosses your area, weather balloons from the SondeHub network, AIS ships (own free key) with a full detail card (type, destination, speed), and airspace outlines (CTR/TMA/danger, own free openAIP key)
+- Satellites you can see after dusk, computed on the device (SGP4) from CelesTrak data, with a push before high ISS, Tiangong and Hubble passes; aurora alerts from the NOAA K index for your latitude; winds aloft at cruise level on the stats view
 - List content toggle when ships are on: planes only, ships only or everything; tap any plane or ship on the map for details
 - Aviation or metric units (ft/kt or m and km/h), one switch
 - Full-screen route map with the great-circle track, swipe pan and zoom, flight trails
 - Map screensaver after idle: your observation circle, every aircraft in range, clock and weather; tap a plane for its route
 - Aircraft class filter: pick any mix of airliners, light aircraft, helicopters, military and others; the class colors the type code in the list
+- **Window view** filter: only the traffic you can actually see from a window, by compass sector and minimum height above the horizon (Earth curvature included)
+- Full aircraft model names ("BOEING 737-800") for every aircraft from a bundled ICAO type table, whatever the data source sends
 - Night mode, 7 color themes, English, Polish and Hungarian UI, 24 h or 12 h AM/PM clock, all settings on the touchscreen; auto-cycling can be turned off to follow one flight, or the details can stay on the nearest aircraft
-- **Track a flight**: enter a callsign or registration (in the web panel or on the device) and the screen follows that one flight anywhere in the world, e.g. family on board; stop it and your own sky is back
-- Screensaver on a schedule or on demand (tap the clock), retro radar with your map under the sweep
+- **Track a flight**: enter a callsign or registration (in the web panel or on the device) and the screen follows that one flight anywhere in the world, e.g. family on board, with a push when it takes off and when it lands; stop it and your own sky is back
+- Optional **smooth motion** (aircraft glide between updates instead of jumping every 8 s) and **altitude-colored trails** of the last ~15 minutes on the radar, the sky screensaver and the route map
+- Radar and sky screensaver fill the whole screen with traffic, not just your radius; tap any plane or airport tag for a detail card at the bottom (both switchable)
+- **Wake-up mode**: the screen stays dark until an aircraft comes within a radius you choose, then wakes on the radar with that plane selected
+- Screensaver on a schedule or on demand (tap the clock), optionally without callsign labels; retro radar with your map under the sweep
+- Pick which views the header button cycles through
 - Optional route on the list and radar: origin/destination codes on list rows, cities in the tapped-aircraft bubble
 - Optional backlight brightness control on boards that can dim (slider, off by default), and a choice of map tile providers: OpenStreetMap with a built-in dark style, CARTO with your own free key, or any custom {z}/{x}/{y} tile server
 
@@ -174,13 +181,15 @@ With a panel password set, every endpoint requires Basic Auth: `curl -u admin:PA
 
 | What | Source |
 |---|---|
-| Aircraft positions (ADS-B) | [adsb.lol](https://adsb.lol) and [adsb.fi](https://adsb.fi) (personal, non-commercial use) merged; [airplanes.live](https://airplanes.live) closed its public API in 2026 and is only tried occasionally |
+| Aircraft positions (ADS-B) | [adsb.lol](https://adsb.lol) and [adsb.fi](https://adsb.fi) (personal, non-commercial use) merged; [airplanes.live](https://airplanes.live) closed its public API in 2026 and joins only with a feeder's key |
 | Routes + airlines | [adsbdb.com](https://www.adsbdb.com), [adsb.lol routeset](https://api.adsb.lol/docs), [hexdb.io](https://hexdb.io) |
 | Map tiles | [OpenStreetMap](https://www.openstreetmap.org/copyright) standard tiles ((c) OpenStreetMap contributors); the dark style is applied on-device |
 | Precipitation radar (optional overlay) | [RainViewer](https://www.rainviewer.com/api.html) |
 | Geocoding, weather, timezones | [Open-Meteo](https://open-meteo.com) |
 | METAR + TAF | [aviationweather.gov](https://aviationweather.gov) (NOAA) |
-| ISS position | [wheretheiss.at](https://wheretheiss.at) |
+| ISS position | computed on the device from [CelesTrak](https://celestrak.org) elements, [wheretheiss.at](https://wheretheiss.at) as fallback |
+| Satellite orbits (optional) | [CelesTrak](https://celestrak.org) GP data, propagated on the device |
+| K index (optional aurora alerts) | [NOAA SWPC](https://www.swpc.noaa.gov) |
 | Radiosondes | [SondeHub](https://sondehub.org) community network |
 | Ships (AIS, optional, own free key) | [aisstream.io](https://aisstream.io) |
 | Airspace outlines (optional, own free key) | [openAIP](https://www.openaip.net) |
@@ -189,6 +198,7 @@ With a panel password set, every endpoint requires Basic Auth: `curl -u admin:PA
 | Airline logos | [sexym0nk3y/airline-logos](https://github.com/sexym0nk3y/airline-logos), [Jxck-S/airline-logos](https://github.com/Jxck-S/airline-logos), served on demand from [esp32flight-logos](https://github.com/theqkash/esp32flight-logos) |
 | Country flags | [flagcdn.com](https://flagpedia.net) (bundled) |
 | Airports + runways | [OurAirports](https://ourairports.com) (bundled, public domain) |
+| Aircraft model names | ICAO DOC 8643 type designators (bundled table) |
 | Offline world map | NASA Blue Marble |
 
 Optional, with your own key: [FlightAware AeroAPI](https://www.flightaware.com/commercial/aeroapi/) for commercial flight numbers and live routes, billed per call by FlightAware and kept under the monthly budget described above.
@@ -209,7 +219,7 @@ Fourteen supported configurations, all running the same code. The Waveshare 800x
 - **BigTreeTech Panda Touch** (5", 800x480, ~$75): BTT's Bambu pendant is a regular ESP32-S3 display underneath. Flashing replaces the stock Bambu-remote firmware (restorable from a backup), and the battery makes it a portable radar.
 - **M5Stack Tab5** (5", 1280x720, ~$60): ESP32-P4 with Wi-Fi over its ESP32-C6, battery, the crispest screen of the fleet. All three display generations (ILI9881C, ST7123, ST7121) are auto-detected.
 - **Guition JC8012P4A1** (10.1", 800x1280, ESP32-P4, ~$40): the biggest screen of the fleet, Wi-Fi over its ESP32-C6, clean-room GSL3680 touch driver. Panel revision V1 hardware-confirmed; V2 (rear-case batch 2628+) has its own build awaiting a tester.
-- **Elecrow CrowPanel Advanced 10.1 ESP32-P4** (10.1", 1024x600): new in 0.4.7 on [the test-builds page](https://theqkash.github.io/esp32flight/beta.html), built from Elecrow's schematic and examples, awaiting its first hardware report (board revisions V1.1 and V1.2).
+- **Elecrow CrowPanel Advanced 10.1 ESP32-P4** (10.1", 1024x600): Wi-Fi over its ESP32-C6, GT911 touch, real backlight dimming. Hardware-confirmed on board revision V1.2 by its first owner, who also contributed fixes; V1.1 uses the same wiring, V1.0 does not.
 
 ## Building from source
 

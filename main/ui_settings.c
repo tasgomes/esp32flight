@@ -18,6 +18,7 @@
 #include "lang.h"
 #include "lvgl_port.h"
 #include "settings.h"
+#include "faflight.h"
 #ifndef APKFLIGHT
 #include "waveshare_rgb_lcd_port.h"
 #endif
@@ -37,7 +38,9 @@
 static lv_obj_t *s_overlay;
 static lv_obj_t *s_kb;
 static lv_obj_t *s_ta_ssid, *s_ta_pass, *s_ta_city, *s_ta_lat, *s_ta_lon;
-static lv_obj_t *s_ta_track, *s_sw_track;
+static lv_obj_t *s_ta_track, *s_sw_track, *s_ta_fa_limit;
+static lv_obj_t *s_sw_view, *s_ta_view_from, *s_ta_view_to, *s_ta_view_elev;
+static lv_obj_t *s_sw_amb_nolbl, *s_cb_views[5];
 static lv_obj_t *s_ta_watch, *s_ta_ntfy, *s_ta_mqtt, *s_ta_fa, *s_ta_webhook, *s_ta_ladsb;
 static lv_obj_t *s_ta_webpass;
 static lv_obj_t *s_ta_fltapt, *s_ta_altmin, *s_ta_altmax;
@@ -53,6 +56,13 @@ static lv_obj_t *s_ta_oaip, *s_ta_ais;
 static lv_obj_t *s_ta_carto, *s_ta_tileurl;
 static lv_obj_t *s_sw_route;
 static lv_obj_t *s_sw_trails;
+static lv_obj_t *s_sw_wide;
+static lv_obj_t *s_sw_mapapts;
+static lv_obj_t *s_sw_sat;
+static lv_obj_t *s_sw_aurora;
+static lv_obj_t *s_sw_aspweb;
+static lv_obj_t *s_sw_aspamb;
+static lv_obj_t *s_ta_apl;
 static lv_obj_t *s_slider_bright, *s_sw_clk12, *s_sw_brightctl;
 static lv_obj_t *s_dd_units, *s_dd_metar, *s_sw_cycle, *s_sw_nauto;
 static lv_obj_t *s_dd_amb_style;
@@ -98,7 +108,9 @@ static void ta_focus_cb(lv_event_t *e)
     lv_obj_t *ta = lv_event_get_target(e);
     bool numeric = (ta == s_ta_lat || ta == s_ta_lon || ta == s_ta_amb_idle ||
                     ta == s_ta_night_from || ta == s_ta_night_to ||
-                    ta == s_ta_amb_from || ta == s_ta_amb_to);
+                    ta == s_ta_amb_from || ta == s_ta_amb_to ||
+                    ta == s_ta_view_from || ta == s_ta_view_to || ta == s_ta_view_elev ||
+                    ta == s_ta_fa_limit);
     lv_keyboard_set_mode(s_kb, numeric ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
     lv_keyboard_set_textarea(s_kb, ta);
     lv_obj_clear_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
@@ -359,7 +371,32 @@ static void save_cb(lv_event_t *e)
     cfg->pin_nearest = lv_obj_has_state(s_sw_pin_near, LV_STATE_CHECKED);
     cfg->rain_overlay = lv_obj_has_state(s_sw_rain, LV_STATE_CHECKED);
     cfg->show_route = lv_obj_has_state(s_sw_route, LV_STATE_CHECKED);
+    cfg->view_enabled = lv_obj_has_state(s_sw_view, LV_STATE_CHECKED);
+    cfg->amb_no_labels = !lv_obj_has_state(s_sw_amb_nolbl, LV_STATE_CHECKED);
+    cfg->view_mask = 0;
+    for (int i = 0; i < 5; i++) {
+        if (lv_obj_has_state(s_cb_views[i], LV_STATE_CHECKED)) {
+            cfg->view_mask |= (uint8_t)(1u << i);
+        }
+    }
+    if (cfg->view_mask == 0x1F) {
+        cfg->view_mask = 0;   /* all = default */
+    }
+    {
+        int v = atoi(lv_textarea_get_text(s_ta_view_from));
+        if (v >= 0 && v < 360) cfg->view_az_from = (int16_t)v;
+        v = atoi(lv_textarea_get_text(s_ta_view_to));
+        if (v >= 0 && v < 360) cfg->view_az_to = (int16_t)v;
+        v = atoi(lv_textarea_get_text(s_ta_view_elev));
+        if (v >= 0 && v <= 60) cfg->view_min_elev = (int8_t)v;
+    }
     cfg->show_trails = lv_obj_has_state(s_sw_trails, LV_STATE_CHECKED);
+    cfg->wide_traffic = lv_obj_has_state(s_sw_wide, LV_STATE_CHECKED);
+    cfg->map_airports = lv_obj_has_state(s_sw_mapapts, LV_STATE_CHECKED);
+    cfg->sat_enabled = lv_obj_has_state(s_sw_sat, LV_STATE_CHECKED);
+    cfg->aurora_enabled = lv_obj_has_state(s_sw_aurora, LV_STATE_CHECKED);
+    cfg->airspace_web = lv_obj_has_state(s_sw_aspweb, LV_STATE_CHECKED);
+    cfg->airspace_amb = lv_obj_has_state(s_sw_aspamb, LV_STATE_CHECKED);
     cfg->clock_12h = lv_obj_has_state(s_sw_clk12, LV_STATE_CHECKED);
 #ifndef APKFLIGHT
     if (s_slider_bright != NULL) {
@@ -396,6 +433,13 @@ static void save_cb(lv_event_t *e)
     strlcpy(cfg->ntfy_topic, lv_textarea_get_text(s_ta_ntfy), sizeof(cfg->ntfy_topic));
     strlcpy(cfg->mqtt_uri, lv_textarea_get_text(s_ta_mqtt), sizeof(cfg->mqtt_uri));
     strlcpy(cfg->fa_key, lv_textarea_get_text(s_ta_fa), sizeof(cfg->fa_key));
+    strlcpy(cfg->apl_key, lv_textarea_get_text(s_ta_apl), sizeof(cfg->apl_key));
+    {
+        int lim = atoi(lv_textarea_get_text(s_ta_fa_limit));
+        if (lim >= 10 && lim <= 20000) {
+            cfg->fa_limit = (uint16_t)lim;
+        }
+    }
     strlcpy(cfg->webhook_url, lv_textarea_get_text(s_ta_webhook), sizeof(cfg->webhook_url));
     strlcpy(cfg->local_adsb, lv_textarea_get_text(s_ta_ladsb), sizeof(cfg->local_adsb));
     cfg->local_adsb_use = lv_obj_has_state(s_sw_ladsb, LV_STATE_CHECKED);
@@ -589,6 +633,26 @@ void ui_settings_show_tab(int idx)
     }
 }
 
+/* LVGL's stock symbols page lacks ^ ` | ~, so Wi-Fi passwords with any
+ * of them could not be typed on the device (Discord report). Same page
+ * with the four added; every printable ASCII character is reachable. */
+#define KB_KEY(w) (LV_BTNMATRIX_CTRL_POPOVER | (w))
+static const char *const k_kb_spec[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
+    "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "^", "~", "\n",
+    "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "`", "|", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""
+};
+static const lv_btnmatrix_ctrl_t k_kb_spec_ctrl[] = {
+    KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1),
+    KB_KEY(1), KB_KEY(1), LV_BTNMATRIX_CTRL_CHECKED | 2,
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1),
+    KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1),
+    KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1),
+    KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1), KB_KEY(1),
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, LV_BTNMATRIX_CTRL_CHECKED | 2, 6,
+    LV_BTNMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BTN_FLAGS | 2
+};
 bool ui_settings_is_open(void)
 {
     return s_overlay != NULL;
@@ -739,11 +803,27 @@ void ui_settings_open(void)
     s_sw_ships = add_switch(p, L()->ships_lbl, 0, 716, cfg->ships_enabled);
     s_sw_taf = add_switch(p, L()->taf_lbl, 380, 716, cfg->taf_enabled);
     s_sw_route = add_switch(p, L()->route_lbl, 0, 768, cfg->show_route);
+    s_sw_view = add_switch(p, L()->view_lbl, 0, 838, cfg->view_enabled);
+    add_label(p, L()->view_from_lbl, 380, 820);
+    snprintf(buf, sizeof(buf), "%d", cfg->view_az_from);
+    s_ta_view_from = add_textarea(p, 380, 844, 110, buf, false);
+    add_label(p, L()->view_to_lbl, 510, 820);
+    snprintf(buf, sizeof(buf), "%d", cfg->view_az_to);
+    s_ta_view_to = add_textarea(p, 510, 844, 110, buf, false);
+    add_label(p, L()->view_elev_lbl, 640, 820);
+    snprintf(buf, sizeof(buf), "%d", cfg->view_min_elev);
+    s_ta_view_elev = add_textarea(p, 640, 844, 100, buf, false);
     s_sw_trails = add_switch(p, L()->trails_lbl, 380, 768, cfg->show_trails);
+    s_sw_wide = add_switch(p, L()->wide_traffic_lbl, 0, 912, cfg->wide_traffic);
+    s_sw_mapapts = add_switch(p, L()->map_airports_lbl, 380, 912, cfg->map_airports);
+    s_sw_sat = add_switch(p, L()->sat_lbl, 0, 964, cfg->sat_enabled);
+    s_sw_aurora = add_switch(p, L()->aurora_lbl, 380, 964, cfg->aurora_enabled);
+    s_sw_aspweb = add_switch(p, L()->asp_web_lbl, 0, 1016, cfg->airspace_web);
+    s_sw_aspamb = add_switch(p, L()->asp_amb_lbl, 380, 1016, cfg->airspace_amb);
     /* extra bottom scroll margin so the last switch row sits comfortably above the bezel */
     lv_obj_t *flt_pad = lv_obj_create(p);
     lv_obj_set_size(flt_pad, 1, UISY(48));
-    lv_obj_set_pos(flt_pad, 0, UISY(812));
+    lv_obj_set_pos(flt_pad, 0, UISY(1064));
     lv_obj_set_style_bg_opa(flt_pad, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(flt_pad, 0, 0);
     lv_obj_clear_flag(flt_pad, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
@@ -761,7 +841,11 @@ void ui_settings_open(void)
     add_section(p, L()->sec_datasrc, 154);
     s_sw_ladsb = add_switch(p, L()->ladsb_use_lbl, 380, 148, cfg->local_adsb_use);
     add_label(p, L()->lbl_fa, 0, 186);
-    s_ta_fa = add_textarea(p, 0, 210, 360, cfg->fa_key, false);
+    s_ta_fa = add_textarea(p, 0, 210, 250, cfg->fa_key, false);
+    /* monthly AeroAPI budget (#37), next to the key it limits */
+    add_label(p, L()->fa_limit_lbl, 260, 186);
+    snprintf(buf, sizeof(buf), "%d", cfg->fa_limit > 0 ? cfg->fa_limit : FA_DEFAULT_MONTHLY);
+    s_ta_fa_limit = add_textarea(p, 260, 210, 100, buf, false);
     add_hint(p, L()->hint_fa, 0, 256, 360);
     add_label(p, L()->lbl_ladsb, 380, 186);
     s_ta_ladsb = add_textarea(p, 380, 210, 360, cfg->local_adsb, false);
@@ -785,7 +869,10 @@ void ui_settings_open(void)
     add_section(p, L()->sec_smart, 632);
     add_label(p, L()->lbl_mqtt, 0, 664);
     s_ta_mqtt = add_textarea(p, 0, 688, 360, cfg->mqtt_uri, false);
-    add_hint(p, L()->hint_mqtt, 0, 734, 740);
+    add_hint(p, L()->hint_mqtt, 0, 734, 360);
+    add_label(p, L()->lbl_apl, 380, 664);
+    s_ta_apl = add_textarea(p, 380, 688, 360, cfg->apl_key, false);
+    add_hint(p, L()->hint_apl, 380, 734, 360);
 
     /* --- System --- */
     p = tab_page(tv, L()->tab_system);
@@ -866,20 +953,33 @@ void ui_settings_open(void)
     }
 #endif
 
+    s_sw_amb_nolbl = add_switch(p, L()->amb_lbl_lbl, 0, 872, !cfg->amb_no_labels);
+    add_label(p, L()->views_lbl, 0, 924);
+    for (int i = 0; i < 5; i++) {
+        s_cb_views[i] = lv_checkbox_create(p);
+        lv_checkbox_set_text(s_cb_views[i], L()->view_names[i]);
+        lv_obj_set_style_text_color(s_cb_views[i], COL_TEXT, 0);
+        lv_obj_set_style_text_font(s_cb_views[i], UIFONT(&font_pl_16, &font_pl_10), 0);
+        lv_obj_set_pos(s_cb_views[i], UISX(i * 150), UISY(952));
+        if (cfg->view_mask == 0 || (cfg->view_mask & (1u << i))) {
+            lv_obj_add_state(s_cb_views[i], LV_STATE_CHECKED);
+        }
+    }
+
 #ifdef APKFLIGHT
     /* No web panel and no OTA in the app - updates arrive as a new APK. */
-    int nety = 876;
+    int nety = 1028;
 #else
-    add_section(p, L()->sec_webpanel, 876);
-    s_ta_webpass = add_textarea(p, 0, 908, 360, cfg->web_pass, false);
-    add_hint(p, L()->lbl_webpass, 0, 954, 360);
+    add_section(p, L()->sec_webpanel, 1028);
+    s_ta_webpass = add_textarea(p, 0, 1060, 360, cfg->web_pass, false);
+    add_hint(p, L()->lbl_webpass, 0, 1106, 360);
 
-    add_section(p, L()->sec_updates, 988);
-    lv_obj_t *sw_ota = add_switch(p, L()->ota_unlock, 0, 1020, cfg->ota_enabled);
+    add_section(p, L()->sec_updates, 1140);
+    lv_obj_t *sw_ota = add_switch(p, L()->ota_unlock, 0, 1172, cfg->ota_enabled);
     lv_obj_add_event_cb(sw_ota, ota_unlock_cb, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_t *hint = add_label(p, L()->ota_hint, 0, 1066);
+    lv_obj_t *hint = add_label(p, L()->ota_hint, 0, 1218);
     lv_obj_set_style_text_font(hint, UIFONT(&font_pl_14, &font_pl_8), 0);
-    int nety = 1114;
+    int nety = 1266;
 #endif
 
     char netbuf[120] = "";
@@ -906,4 +1006,5 @@ void ui_settings_open(void)
     lv_obj_align(s_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_add_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(s_kb, kb_event_cb, LV_EVENT_ALL, NULL);
+    lv_keyboard_set_map(s_kb, LV_KEYBOARD_MODE_SPECIAL, k_kb_spec, k_kb_spec_ctrl);
 }

@@ -24,6 +24,7 @@
 #include "faflight.h"
 #include "input_ctl.h"
 #include "airports.h"
+#include "airspace.h"
 #include "ui.h"
 #include "ui_settings.h"
 #include "flight_model.h"
@@ -73,6 +74,7 @@ static const char INDEX_HTML[] =
 "<!doctype html><html><head><meta charset='utf-8'>"
 "<meta name='viewport' content='width=device-width,initial-scale=1'>"
 "<title>esp32flight</title>"
+"<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='12 12 84 84'><rect x='12' y='12' width='84' height='84' fill='%230B1612'/><path fill='%234FD69C' fill-opacity='.28' d='M54,54L54,24A30,30 0 0,1 75.21,32.79Z'/><circle cx='54' cy='54' r='30' fill='none' stroke='%234FD69C' stroke-width='2.4'/><circle cx='54' cy='54' r='15' fill='none' stroke='%234FD69C' stroke-opacity='.55' stroke-width='1.6'/><path stroke='%234FD69C' stroke-opacity='.35' stroke-width='1.2' d='M54,24L54,84M24,54L84,54'/><path fill='%23E8F1ED' transform='rotate(45 54 54)' d='M54,34C55.4,34 56.2,35.6 56.2,37.4L56.2,48L71,56.5L71,59.5L56.2,55.2L56.2,65.5L60.5,68.7L60.5,71L54,69.2L47.5,71L47.5,68.7L51.8,65.5L51.8,55.2L37,59.5L37,56.5L51.8,48L51.8,37.4C51.8,35.6 52.6,34 54,34Z'/></svg>\">"
 "<link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
 "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
 "<style>"
@@ -93,6 +95,7 @@ static const char INDEX_HTML[] =
 "h1 .mark{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),var(--acc2));"
 "color:var(--accink);font-size:16px;margin-right:2px;vertical-align:-6px}"
 "h1 .mark i{display:inline-block;transform:rotate(-45deg);font-style:normal}"
+"h1 .mark{background:none;overflow:hidden}h1 .mark svg{width:100%;height:100%;display:block}"
 "#hdr{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}"
 ".wrap{max-width:1240px;margin:0 auto;padding:18px 20px 90px}"
 ".dim{color:var(--dim);font-size:14px}"
@@ -161,7 +164,7 @@ static const char INDEX_HTML[] =
 ".leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--text)}"
 "@media (max-width:720px){.topin{padding:10px 14px}.wrap{padding:14px 14px 90px}.tabs{margin-left:0;width:100%}.tab{flex:1;padding:7px 6px}#hdr{max-width:100%}}"
 "</style></head><body>"
-"<div class='top'><div class='topin'><div class='brand'><h1><span class='mark'><i>\xe2\x9c\x88</i></span> esp32flight <small id='ver' style='font-size:12px;color:var(--acc)'></small></h1>"
+"<div class='top'><div class='topin'><div class='brand'><h1><span class='mark'><svg xmlns='http://www.w3.org/2000/svg' viewBox='12 12 84 84'><rect x='12' y='12' width='84' height='84' fill='#0B1612'/><path fill='#4FD69C' fill-opacity='.28' d='M54,54L54,24A30,30 0 0,1 75.21,32.79Z'/><circle cx='54' cy='54' r='30' fill='none' stroke='#4FD69C' stroke-width='2.4'/><circle cx='54' cy='54' r='15' fill='none' stroke='#4FD69C' stroke-opacity='.55' stroke-width='1.6'/><path stroke='#4FD69C' stroke-opacity='.35' stroke-width='1.2' d='M54,24L54,84M24,54L84,54'/><path fill='#E8F1ED' transform='rotate(45 54 54)' d='M54,34C55.4,34 56.2,35.6 56.2,37.4L56.2,48L71,56.5L71,59.5L56.2,55.2L56.2,65.5L60.5,68.7L60.5,71L54,69.2L47.5,71L47.5,68.7L51.8,65.5L51.8,55.2L37,59.5L37,56.5L51.8,48L51.8,37.4C51.8,35.6 52.6,34 54,34Z'/></svg></span> esp32flight <small id='ver' style='font-size:12px;color:var(--acc)'></small></h1>"
 "<div id='hdr'>loading...</div></div>"
 "<div class='tabs'>"
 "<button class='tab on' id='tb_live' onclick=\"showTab('live')\">Live</button>"
@@ -229,16 +232,43 @@ static const char INDEX_HTML[] =
 "<div class='help'>Origin and destination codes on list rows, cities in the tapped-aircraft bubble.</div></div>"
 "<div><label>Aircraft trails on radar &amp; sky map</label><select id='c_show_trails'><option value='0'>off</option><option value='1'>on</option></select>"
 "<div class='help'>Breadcrumb trails behind all visible aircraft on the radar view and sky-map screensaver.</div></div>"
+"<div><label>Traffic on the whole map</label><select id='c_wide_traffic'><option value='1'>on (default)</option><option value='0'>off</option></select>"
+"<div class='help'>Radar and sky map show planes up to the screen edges, not just inside your radius. Lists, alerts and stats always count your radius only. Off downloads less data.</div></div>"
+"<div><label>Airport tags on maps</label><select id='c_map_airports'><option value='1'>on (default)</option><option value='0'>off</option></select>"
+"<div class='help'>Tappable airport codes on the radar map and the sky screensaver.</div></div>"
+"<div><label>Satellites you can see</label><select id='c_sat_enabled'><option value='0'>off (default)</option><option value='1'>on</option></select>"
+"<div class='help'>Bright satellites over your sky after dusk, computed on the device from CelesTrak data; a push a few minutes before a high ISS, Tiangong or Hubble pass.</div></div>"
+"<div><label>Aurora alerts</label><select id='c_aurora_enabled'><option value='0'>off (default)</option><option value='1'>on</option></select>"
+"<div class='help'>Watches the planetary K index from NOAA and sends a push when the aurora could reach your horizon after dark.</div></div>"
 "<div><label>Screensaver style</label><select id='c_amb_style'><option value='0'>sky map</option><option value='1'>retro radar</option></select></div>"
+"<div><label>Labels on the sky screensaver</label><select id='c_amb_no_labels'><option value='0'>callsign labels (default)</option><option value='1'>planes only</option></select>"
+"<div class='help'>Planes only keeps the map clear near busy airports; tap a plane for its details.</div></div>"
+"<div><label>Views in the header button cycle</label>"
+"<div style='display:flex;gap:10px;flex-wrap:wrap;padding:6px 0'>"
+"<label><input type='checkbox' id='c_vw0'> details</label>"
+"<label><input type='checkbox' id='c_vw1'> route map</label>"
+"<label><input type='checkbox' id='c_vw2'> radar</label>"
+"<label><input type='checkbox' id='c_vw3'> stats</label>"
+"<label><input type='checkbox' id='c_vw4'> retro</label>"
+"</div><div class='help'>Unchecked views are skipped by the button and by next/prev_view. Nothing checked = all.</div></div>"
 "<div><label>Altitude from (ft, 0 = off)</label><input id='c_alt_min_ft' type='number'></div>"
 "<div><label>Altitude to (ft, 0 = off)</label><input id='c_alt_max_ft' type='number'></div>"
 "<div><label>Airport (ICAO or IATA)</label><input id='c_filter_airport' placeholder='KRK'>"
 "<div class='help'>Flights departing from or arriving at this airport, filtered by the mode on the right. Applies once a flight's route is resolved.</div></div>"
 "<div><label>Airport filter mode</label><select id='c_filter_apt_exclude'><option value='0'>show only this airport</option><option value='1'>hide this airport</option></select></div>"
+"<div><label>Window view only</label><select id='c_view_enabled'><option value='0'>off</option><option value='1'>on</option></select>"
+"<div class='help'>Only traffic you can actually see from your window: a compass sector clockwise from/to (0 N, 90 E, 180 S, 270 W) and a minimum height above the horizon to clear roofs and trees. A west window is roughly 200 to 340.</div></div>"
+"<div><label>Window sector from (deg)</label><input id='c_view_az_from' type='number' min='0' max='359'></div>"
+"<div><label>Window sector to (deg)</label><input id='c_view_az_to' type='number' min='0' max='359'></div>"
+"<div><label>Minimum elevation (deg above horizon)</label><input id='c_view_min_elev' type='number' min='0' max='60'></div>"
 "</div></div>"
 "<div class='cfgcard'><h4>Layers and extra objects</h4><div class='grid2'>"
 "<div><label>Airspace zones (openAIP)</label><select id='c_airspace_enabled'><option value='0'>off</option><option value='1'>on</option></select>"
 "<div class='help'>CTR, TMA and danger zone outlines on the radar map. Needs an openAIP key (Integrations).</div></div>"
+"<div><label>Airspace on this map</label><select id='c_airspace_web'><option value='1'>on (default)</option><option value='0'>off</option></select>"
+"<div class='help'>Draws the airspace outlines on the web panel map too (when airspace zones are on).</div></div>"
+"<div><label>Airspace on screensaver</label><select id='c_airspace_amb'><option value='0'>off (default)</option><option value='1'>on</option></select>"
+"<div class='help'>Draws them on the sky map screensaver as well.</div></div>"
 "<div><label>ISS on the radar</label><select id='c_iss_enabled'><option value='0'>off</option><option value='1'>on</option></select>"
 "<div class='help'>The Space Station as a radar object when its track crosses your area, with an above-horizon indicator.</div></div>"
 "<div><label>Weather balloons (SondeHub)</label><select id='c_sonde_enabled'><option value='0'>off</option><option value='1'>on</option></select>"
@@ -308,6 +338,8 @@ static const char INDEX_HTML[] =
 "<div class='help'>Free account at openaip.net; powers the airspace zone layer.</div></div>"
 "<div><label>aisstream.io API key</label><input id='c_ais_key'>"
 "<div class='help'>Free key at aisstream.io; powers the ship layer.</div></div>"
+"<div><label>airplanes.live API key</label><input id='c_apl_key'>"
+"<div class='help'>airplanes.live now answers only with a key, which its feeders get. With one it joins adsb.lol and adsb.fi as a third aircraft source.</div></div>"
 "<div><label>CARTO basemaps key</label><input id='c_carto_key' placeholder='blank = OSM with built-in dark style'>"
 "<div class='help'>Blank: OpenStreetMap tiles restyled dark on the device. With a free key from carto.com/basemaps/apikey: CARTO&#39;s native dark_all / light_all.</div></div>"
 "<div><label>Custom tile URL template</label><input id='c_tile_url' placeholder='https://tiles.example.com/{z}/{x}/{y}.png'>"
@@ -418,7 +450,15 @@ static const char INDEX_HTML[] =
 "else if(f.spr===6)b=`<circle cx='5.5' cy='5.5' r='3.4' fill='${c}'/><circle cx='18.5' cy='5.5' r='3.4' fill='${c}'/><circle cx='5.5' cy='18.5' r='3.4' fill='${c}'/><circle cx='18.5' cy='18.5' r='3.4' fill='${c}'/><rect x='9' y='9' width='6' height='6' rx='1.5' fill='${c}'/>`;"
 "else b=`<path d='${f.spr===4?GLIDP:PLANEP}' fill='${c}'/>`;"
 "return[`<svg width='${s}' height='${s}' viewBox='0 0 24 24' style='transform:rotate(${rot}deg);filter:drop-shadow(0 0 2px #000)'>${b}</svg>`,s];}"
+"let aspL=null,aspVer=0;"
+"function aspCol(t){return t===4||t===36?'#e06666':[7,26,13,14].includes(t)?'#6fa8dc':'#e6b34d';}"
+"function loadAsp(v){aspVer=v;if(!aspL)aspL=L.layerGroup().addTo(map);aspL.clearLayers();if(!v)return;"
+"fetch('/api/airspace').then(r=>r.json()).then(a=>{if(aspVer!==v)return;a.forEach(s=>{"
+"const o={color:aspCol(s.ty),weight:1.5,dashArray:'5 4',opacity:.85,fill:false};"
+"(s.c?L.polygon(s.p,o):L.polyline(s.p,o)).bindTooltip(`${s.n} (${s.t})`,{sticky:true}).addTo(aspL);});})"
+".catch(()=>{aspVer=-1;});}"
 "function drawMap(d){if(!d.lat)return;ensureMap(d.lat,d.lon,d.radius_km||100);"
+"if(map&&(d.asp_ver||0)!==aspVer)loadAsp(d.asp_ver||0);"
 "if(!layer)return;redraw=true;layer.clearLayers();mks={};"
 "(d.flights||[]).forEach(f=>{if(f.lat===undefined)return;"
 "const[ih,s]=icoHtml(f);"
@@ -444,7 +484,7 @@ static const char INDEX_HTML[] =
 "const r=await fetch('/api/state');const d=await r.json();metric=!!d.metric;lastd=d;"
 "let w=d.weather?` &nbsp;|&nbsp; ${tempF?Math.round(d.weather.temp_c*9/5+32)+'\\u00B0F':d.weather.temp_c+'\\u00B0C'} ${d.weather.desc}, wind ${d.weather.wind_kmh} km/h`:'';"
 "const n=d.net||{};"
-"document.getElementById('hdr').innerHTML=`${d.city||''} (${(+d.lat).toFixed(3)}, ${(+d.lon).toFixed(3)}), radius ${d.radius_km} km${w}`+((d.stats&&d.stats.metar)?`<br><span style='font-family:ui-monospace,monospace;font-size:12px'>${d.stats.metar}${(d.stats.taf?`<br>${d.stats.taf}`:'')}</span>`:'');"
+"document.getElementById('hdr').innerHTML=`${d.city||''} (${(+d.lat).toFixed(3)}, ${(+d.lon).toFixed(3)}), radius ${d.radius_km} km${w}`+((d.sky&&d.sky.line)?`<br><span style='font-size:12px'>${d.sky.line}</span>`:'')+((d.stats&&d.stats.metar)?`<br><span style='font-family:ui-monospace,monospace;font-size:12px'>${d.stats.metar}${(d.stats.taf?`<br>${d.stats.taf}`:'')}</span>`:'');"
 "const s=d.stats||{};if(s.version)document.getElementById('ver').textContent='v'+s.version;document.getElementById('cards').innerHTML="
 "`<div class='card'>Network<b>${n.ssid?`${n.ssid} ${n.rssi||''} dBm`:location.host}</b>${[n.ip,n.mdns,n.heap_int?`RAM ${Math.round(n.heap_int/1024)} KB`:'',s.version?`v${s.version}`:''].filter(Boolean).join(' \\u00B7 ')}</div>`+"
 "`<div class='card'>Unique aircraft<b>${s.unique_aircraft||0}</b></div>`+"
@@ -565,6 +605,7 @@ static const char INDEX_HTML[] =
 "if(el.tagName==='SELECT')el.value=(c[k]===true||c[k]===1||c[k]==='1')?1:( +c[k]||0);else el.value=c[k];}"
 "document.getElementById('c_theme').value=c.theme;document.getElementById('c_lang').value=c.lang;"
 "const cm=c.show_classes==null?31:c.show_classes;for(let i=0;i<5;i++)document.getElementById('c_cls'+i).checked=!!(cm>>i&1);"
+"const vm=c.view_mask?c.view_mask:31;for(let i=0;i<5;i++)document.getElementById('c_vw'+i).checked=!!(vm>>i&1);"
 "const mm=v=>`${String(Math.floor(v/60)).padStart(2,'0')}:${String(v%60).padStart(2,'0')}`;"
 "document.getElementById('c_night_start').value=mm(c.night_start_min||1380);"
 "document.getElementById('c_night_end').value=mm(c.night_end_min||390);"
@@ -576,7 +617,7 @@ static const char INDEX_HTML[] =
 "if(c.local_adsb_use&&c.local_merge)document.getElementById('c_local_adsb_use').value='2';"
 "document.getElementById('cfgsave').disabled=false;}catch(e){}}"
 "async function saveCfg(){const c={};"
-"['ssid','pass','web_pass','ntfy_topic','mqtt_uri','fa_key','watch_regs','webhook_url','local_adsb','filter_airport','openaip_key','ais_key','carto_key','tile_url'].forEach(k=>{const v=document.getElementById('c_'+k).value;if((k!=='pass'&&k!=='web_pass')||v)c[k]=v;});"
+"['ssid','pass','web_pass','ntfy_topic','mqtt_uri','fa_key','watch_regs','webhook_url','local_adsb','filter_airport','openaip_key','ais_key','apl_key','carto_key','tile_url'].forEach(k=>{const v=document.getElementById('c_'+k).value;if((k!=='pass'&&k!=='web_pass')||v)c[k]=v;});"
 "c.cpa_alerts=document.getElementById('c_cpa_alerts').value==='1';"
 "c.cpa_all=document.getElementById('c_cpa_all').value==='1';"
 "c.filter_apt_exclude=document.getElementById('c_filter_apt_exclude').value==='1';"
@@ -589,13 +630,24 @@ static const char INDEX_HTML[] =
 "c.amb_from_min=pm('c_amb_from');c.amb_to_min=pm('c_amb_to');"
 "c.amb_sched=document.getElementById('c_amb_sched').value==='1';"
 "c.pin_nearest=document.getElementById('c_pin_nearest').value==='1';"
+"c.view_enabled=document.getElementById('c_view_enabled').value==='1';"
+"c.view_az_from=+document.getElementById('c_view_az_from').value;c.view_az_to=+document.getElementById('c_view_az_to').value;"
+"c.view_min_elev=+document.getElementById('c_view_min_elev').value;"
 "c.fa_limit=Math.min(20000,Math.max(10,+document.getElementById('c_fa_limit').value||900));"
 "c.fixed=document.getElementById('c_fixed').value==='1';"
 "c.hide_ground=document.getElementById('c_hide_ground').value==='1';"
 "c.show_classes=0;for(let i=0;i<5;i++)if(document.getElementById('c_cls'+i).checked)c.show_classes|=1<<i;"
+"c.view_mask=0;for(let i=0;i<5;i++)if(document.getElementById('c_vw'+i).checked)c.view_mask|=1<<i;if(c.view_mask===31)c.view_mask=0;"
+"c.amb_no_labels=document.getElementById('c_amb_no_labels').value==='1';"
 "c.rain_overlay=document.getElementById('c_rain_overlay').value==='1';"
 "c.show_route=document.getElementById('c_show_route').value==='1';"
 "c.show_trails=document.getElementById('c_show_trails').value==='1';"
+"c.wide_traffic=document.getElementById('c_wide_traffic').value==='1';"
+"c.map_airports=document.getElementById('c_map_airports').value==='1';"
+"c.sat_enabled=document.getElementById('c_sat_enabled').value==='1';"
+"c.aurora_enabled=document.getElementById('c_aurora_enabled').value==='1';"
+"c.airspace_web=document.getElementById('c_airspace_web').value==='1';"
+"c.airspace_amb=document.getElementById('c_airspace_amb').value==='1';"
 "c.map_light=document.getElementById('c_map_light').value==='1';"
 "c.retro_map=document.getElementById('c_retro_map').value==='1';"
 "c.smooth_motion=document.getElementById('c_smooth_motion').value==='1';"
@@ -763,6 +815,13 @@ static esp_err_t config_get(httpd_req_t *req)
     cJSON_AddBoolToObject(root, "smooth_motion", c->smooth_motion);
     cJSON_AddBoolToObject(root, "wake_display", c->wake_display);
     cJSON_AddNumberToObject(root, "wake_radius_nm", c->wake_radius_nm);
+    cJSON_AddBoolToObject(root, "wide_traffic", c->wide_traffic);
+    cJSON_AddBoolToObject(root, "map_airports", c->map_airports);
+    cJSON_AddBoolToObject(root, "sat_enabled", c->sat_enabled);
+    cJSON_AddBoolToObject(root, "aurora_enabled", c->aurora_enabled);
+    cJSON_AddBoolToObject(root, "airspace_web", c->airspace_web);
+    cJSON_AddBoolToObject(root, "airspace_amb", c->airspace_amb);
+    cJSON_AddStringToObject(root, "apl_key", c->apl_key);
     cJSON_AddNumberToObject(root, "amb_style", c->amb_style);
     {
         int used, limit;
@@ -771,6 +830,12 @@ static esp_err_t config_get(httpd_req_t *req)
         cJSON_AddNumberToObject(root, "fa_used", used);
     }
     cJSON_AddBoolToObject(root, "pin_nearest", c->pin_nearest);
+    cJSON_AddBoolToObject(root, "view_enabled", c->view_enabled);
+    cJSON_AddBoolToObject(root, "amb_no_labels", c->amb_no_labels);
+    cJSON_AddNumberToObject(root, "view_mask", c->view_mask);
+    cJSON_AddNumberToObject(root, "view_az_from", c->view_az_from);
+    cJSON_AddNumberToObject(root, "view_az_to", c->view_az_to);
+    cJSON_AddNumberToObject(root, "view_min_elev", c->view_min_elev);
     cJSON_AddBoolToObject(root, "amb_sched", c->amb_sched);
     cJSON_AddNumberToObject(root, "amb_from_min", c->amb_from_min);
     cJSON_AddNumberToObject(root, "amb_to_min", c->amb_to_min);
@@ -877,9 +942,22 @@ static esp_err_t backup_get(httpd_req_t *req)
     cJSON_AddBoolToObject(root, "smooth_motion", c->smooth_motion);
     cJSON_AddBoolToObject(root, "wake_display", c->wake_display);
     cJSON_AddNumberToObject(root, "wake_radius_nm", c->wake_radius_nm);
+    cJSON_AddBoolToObject(root, "wide_traffic", c->wide_traffic);
+    cJSON_AddBoolToObject(root, "map_airports", c->map_airports);
+    cJSON_AddBoolToObject(root, "sat_enabled", c->sat_enabled);
+    cJSON_AddBoolToObject(root, "aurora_enabled", c->aurora_enabled);
+    cJSON_AddBoolToObject(root, "airspace_web", c->airspace_web);
+    cJSON_AddBoolToObject(root, "airspace_amb", c->airspace_amb);
+    cJSON_AddStringToObject(root, "apl_key", c->apl_key);
     cJSON_AddNumberToObject(root, "amb_style", c->amb_style);
     cJSON_AddNumberToObject(root, "fa_limit", c->fa_limit);
     cJSON_AddBoolToObject(root, "pin_nearest", c->pin_nearest);
+    cJSON_AddBoolToObject(root, "view_enabled", c->view_enabled);
+    cJSON_AddBoolToObject(root, "amb_no_labels", c->amb_no_labels);
+    cJSON_AddNumberToObject(root, "view_mask", c->view_mask);
+    cJSON_AddNumberToObject(root, "view_az_from", c->view_az_from);
+    cJSON_AddNumberToObject(root, "view_az_to", c->view_az_to);
+    cJSON_AddNumberToObject(root, "view_min_elev", c->view_min_elev);
     cJSON_AddBoolToObject(root, "amb_sched", c->amb_sched);
     cJSON_AddNumberToObject(root, "amb_from_min", c->amb_from_min);
     cJSON_AddNumberToObject(root, "amb_to_min", c->amb_to_min);
@@ -926,7 +1004,22 @@ static esp_err_t config_post(httpd_req_t *req)
 {
     AUTH_GUARD(req);
     static char body[4096];   /* config posts and full backup restores */
-    int len = httpd_req_recv(req, body, sizeof(body) - 1);
+    if (req->content_len >= sizeof(body)) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "body too large");
+    }
+    /* one recv returns what has arrived so far: a backup restore spans
+     * several TCP segments and used to fail now and then as "bad json" */
+    int len = 0;
+    while (len < (int)req->content_len) {
+        int r = httpd_req_recv(req, body + len, req->content_len - len);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+            continue;
+        }
+        if (r <= 0) {
+            break;
+        }
+        len += r;
+    }
     if (len <= 0) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "empty body");
     }
@@ -960,6 +1053,25 @@ static esp_err_t config_post(httpd_req_t *req)
     if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "show_trails")))) {
         c->show_trails = cJSON_IsTrue(j);
     }
+    if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "wide_traffic")))) {
+        c->wide_traffic = cJSON_IsTrue(j);
+    }
+    if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "map_airports")))) {
+        c->map_airports = cJSON_IsTrue(j);
+    }
+    if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "sat_enabled")))) {
+        c->sat_enabled = cJSON_IsTrue(j);
+    }
+    if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "aurora_enabled")))) {
+        c->aurora_enabled = cJSON_IsTrue(j);
+    }
+    if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "airspace_web")))) {
+        c->airspace_web = cJSON_IsTrue(j);
+    }
+    if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "airspace_amb")))) {
+        c->airspace_amb = cJSON_IsTrue(j);
+    }
+    set_str_field(root, "apl_key", c->apl_key, sizeof(c->apl_key));
     if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "clock_12h")))) {
         c->clock_12h = cJSON_IsTrue(j);
     }
@@ -1071,6 +1183,28 @@ static esp_err_t config_post(httpd_req_t *req)
     if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "pin_nearest")))) {
         c->pin_nearest = cJSON_IsTrue(j);
     }
+    if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "amb_no_labels")))) {
+        c->amb_no_labels = cJSON_IsTrue(j);
+    }
+    if (cJSON_IsNumber((j = cJSON_GetObjectItem(root, "view_mask"))) &&
+        j->valuedouble >= 0 && j->valuedouble <= 31) {
+        c->view_mask = (uint8_t)j->valuedouble;
+    }
+    if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "view_enabled")))) {
+        c->view_enabled = cJSON_IsTrue(j);
+    }
+    if (cJSON_IsNumber((j = cJSON_GetObjectItem(root, "view_az_from"))) &&
+        j->valuedouble >= 0 && j->valuedouble < 360) {
+        c->view_az_from = (int16_t)j->valuedouble;
+    }
+    if (cJSON_IsNumber((j = cJSON_GetObjectItem(root, "view_az_to"))) &&
+        j->valuedouble >= 0 && j->valuedouble < 360) {
+        c->view_az_to = (int16_t)j->valuedouble;
+    }
+    if (cJSON_IsNumber((j = cJSON_GetObjectItem(root, "view_min_elev"))) &&
+        j->valuedouble >= 0 && j->valuedouble <= 60) {
+        c->view_min_elev = (int8_t)j->valuedouble;
+    }
     if (cJSON_IsBool((j = cJSON_GetObjectItem(root, "amb_sched")))) {
         c->amb_sched = cJSON_IsTrue(j);
     }
@@ -1158,6 +1292,50 @@ static esp_err_t log_get(httpd_req_t *req)
         }
         fclose(f);
     }
+    httpd_resp_send_chunk(req, NULL, 0);
+    return ESP_OK;
+}
+
+/* Airspace outlines for the panel map, streamed piece by piece:
+ * [{"t":"CTR D","n":"NAME","ty":4,"c":1,"p":[[lat,lon],...]},...] */
+static esp_err_t airspace_api_get(httpd_req_t *req)
+{
+    AUTH_GUARD(req);
+    httpd_resp_set_type(req, "application/json");
+    char *buf = malloc(2048);
+    if (buf == NULL) {
+        return httpd_resp_send(req, "[]", 2);
+    }
+    httpd_resp_send_chunk(req, "[", 1);
+    int n = airspace_count();
+    for (int i = 0; i < n; i++) {
+        const airspace_t *a = airspace_get(i);
+        if (a == NULL) {
+            break;
+        }
+        char name[48];
+        size_t o = 0;
+        for (const char *c = a->name; *c && o < sizeof(name) - 2; c++) {
+            if (*c == '"' || *c == '\\') {
+                name[o++] = '\\';
+            }
+            name[o++] = (unsigned char)*c < 0x20 ? ' ' : *c;
+        }
+        name[o] = '\0';
+        int len = snprintf(buf, 2048, "%s{\"t\":\"%s\",\"n\":\"%s\",\"ty\":%d,\"c\":%d,\"p\":[",
+                           i ? "," : "", a->tag, name, a->type, a->closed ? 1 : 0);
+        for (int k = 0; k < a->n_points && len < 2000; k++) {
+            len += snprintf(buf + len, 2048 - len, "%s[%.4f,%.4f]", k ? "," : "",
+                            a->lat[k], a->lon[k]);
+        }
+        len += snprintf(buf + len, 2048 - len, "]}");
+        if (httpd_resp_send_chunk(req, buf, len) != ESP_OK) {
+            free(buf);
+            return ESP_OK;
+        }
+    }
+    free(buf);
+    httpd_resp_send_chunk(req, "]", 1);
     httpd_resp_send_chunk(req, NULL, 0);
     return ESP_OK;
 }
@@ -1369,6 +1547,15 @@ static esp_err_t ota_post(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota_begin failed");
     }
 
+    /* Freeze the UI for the write: flash erases disable the cache, and a
+     * rendering LVGL task (the ambient full-screen redraws especially)
+     * touching PSRAM in that window panics the chip ("Cache disabled but
+     * cached memory region accessed") - the cause of aborted uploads. */
+    bool ui_frozen = lvgl_port_lock(5000);
+    if (ui_frozen) {
+        ui_ambient_dismiss();
+    }
+
     char *buf = malloc(4096);
     int remaining = req->content_len;
     bool checked = false;
@@ -1377,6 +1564,9 @@ static esp_err_t ota_post(httpd_req_t *req)
         if (n <= 0) {
             free(buf);
             esp_ota_abort(ota);
+            if (ui_frozen) {
+                lvgl_port_unlock();
+            }
             return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "recv failed");
         }
         if (!checked && req->content_len - remaining + n > 512) {
@@ -1402,6 +1592,9 @@ static esp_err_t ota_post(httpd_req_t *req)
                     ESP_LOGW(TAG, "OTA rejected: %s", msg);
                     free(buf);
                     esp_ota_abort(ota);
+                    if (ui_frozen) {
+                        lvgl_port_unlock();
+                    }
                     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, msg);
                 }
             }
@@ -1409,14 +1602,21 @@ static esp_err_t ota_post(httpd_req_t *req)
         if (esp_ota_write(ota, buf, n) != ESP_OK) {
             free(buf);
             esp_ota_abort(ota);
+            if (ui_frozen) {
+                lvgl_port_unlock();
+            }
             return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "write failed");
         }
         remaining -= n;
     }
     free(buf);
 
-    if (esp_ota_end(ota) != ESP_OK ||
-        esp_ota_set_boot_partition(part) != ESP_OK) {
+    bool valid = esp_ota_end(ota) == ESP_OK &&
+                 esp_ota_set_boot_partition(part) == ESP_OK;
+    if (ui_frozen) {
+        lvgl_port_unlock();   /* device restarts anyway, but be tidy */
+    }
+    if (!valid) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "validate failed");
     }
     httpd_resp_sendstr(req, "OK - rebooting");
@@ -1533,6 +1733,7 @@ void web_server_start(void)
         { .uri = "/api/backup", .method = HTTP_GET, .handler = backup_get },
         { .uri = "/api/log", .method = HTTP_GET, .handler = log_get },
         { .uri = "/api/alerts", .method = HTTP_GET, .handler = alerts_get },
+        { .uri = "/api/airspace", .method = HTTP_GET, .handler = airspace_api_get },
         { .uri = "/screen.bmp", .method = HTTP_GET, .handler = screen_get },
 #ifndef APKFLIGHT
         { .uri = "/view", .method = HTTP_GET, .handler = view_get },

@@ -36,6 +36,7 @@
 #include "dailystats.h"
 #include "metar.h"
 #include "extras.h"
+#include "sky.h"
 #include "ships.h"
 #include "airspace.h"
 #include "regcountry.h"
@@ -401,6 +402,58 @@ static void publish_web_state(const aircraft_list_t *list, const weather_t *wx,
         cJSON_AddNumberToObject(ji, "elev_deg", (int)iss.elev_deg);
         cJSON_AddNumberToObject(ji, "az_deg", (int)iss.az_deg);
     }
+    sky_state_t sky;
+    if (sky_get(&sky)) {
+        cJSON *jk = cJSON_AddObjectToObject(root, "sky");
+        char line[200];
+        size_t ln = 0;
+        line[0] = '\0';
+        if (sky.wind_valid) {
+            cJSON_AddNumberToObject(jk, "wind250_kt", sky.wind_kt);
+            cJSON_AddNumberToObject(jk, "wind250_dir", sky.wind_dir);
+            ln += snprintf(line + ln, sizeof(line) - ln, "Wind at FL340: %d kt from %d\xC2\xB0",
+                           sky.wind_kt, sky.wind_dir);
+        }
+        if (sky.kp_valid && ln < sizeof(line)) {
+            cJSON_AddNumberToObject(jk, "kp", (int)(sky.kp * 100) / 100.0);
+            cJSON_AddNumberToObject(jk, "kp_needed", (int)(sky.kp_needed * 10) / 10.0);
+            if (sky.kp_needed <= 9.0f) {
+                ln += snprintf(line + ln, sizeof(line) - ln, "%sKp %.1f (aurora here from ~%.0f)",
+                               ln ? " \xC2\xB7 " : "", (double)sky.kp, (double)sky.kp_needed);
+            } else {
+                ln += snprintf(line + ln, sizeof(line) - ln, "%sKp %.1f (too far from the poles for aurora)",
+                               ln ? " \xC2\xB7 " : "", (double)sky.kp);
+            }
+        }
+        if (sky.sats_on) {
+            cJSON_AddNumberToObject(jk, "sats_visible", sky.n_vis);
+            cJSON *jv = cJSON_AddArrayToObject(jk, "sats");
+            for (int i = 0; i < SKY_MAX_VIS && sky.vis[i].name[0]; i++) {
+                cJSON *e = cJSON_CreateObject();
+                cJSON_AddStringToObject(e, "name", sky.vis[i].name);
+                cJSON_AddNumberToObject(e, "el", (int)sky.vis[i].el);
+                cJSON_AddNumberToObject(e, "az", (int)sky.vis[i].az);
+                cJSON_AddItemToArray(jv, e);
+            }
+            if (sky.n_vis > 0 && ln < sizeof(line)) {
+                ln += snprintf(line + ln, sizeof(line) - ln, "%s%d satellites visible, highest %s %d\xC2\xB0",
+                               ln ? " \xC2\xB7 " : "", sky.n_vis, sky.vis[0].name, (int)sky.vis[0].el);
+            }
+            if (sky.pass_valid) {
+                cJSON *jp = cJSON_AddObjectToObject(jk, "next_pass");
+                cJSON_AddStringToObject(jp, "name", sky.pass_name);
+                cJSON_AddNumberToObject(jp, "start", (double)sky.pass_start);
+                cJSON_AddNumberToObject(jp, "max_el", (int)sky.pass_max_el);
+                cJSON_AddNumberToObject(jp, "az_rise", (int)sky.pass_az_rise);
+                cJSON_AddNumberToObject(jp, "az_max", (int)sky.pass_az_max);
+            }
+        }
+        cJSON_AddStringToObject(jk, "line", line);
+    }
+    if (settings_get()->airspace_enabled && settings_get()->airspace_web &&
+        airspace_version() > 0) {
+        cJSON_AddNumberToObject(root, "asp_ver", airspace_version());
+    }
     sonde_t sondes[MAX_SONDES];
     int n_sondes = extras_get_sondes(sondes, MAX_SONDES);
     if (n_sondes > 0) {
@@ -578,6 +631,104 @@ static void publish_web_state(const aircraft_list_t *list, const weather_t *wx,
     }
 }
 
+/* Track mode events: a push (ntfy/webhook) and an on-screen note when the
+ * tracked flight takes off and when it lands, so nobody has to watch the
+ * screen to know the family is down. Take-off is only announced when the
+ * flight was first seen on the ground or not at all (no false "took off"
+ * when tracking starts mid-flight). Landing: seen on the ground after
+ * being airborne, or lost from coverage while low (under 2500 ft), which
+ * is how most arrivals end on ADS-B. */
+static void track_events(const char *id, const aircraft_t *ac)
+{
+    static char s_id[12];
+    static bool s_airborne;       /* seen in the air since tracking began */
+    static bool s_grounded_first; /* first looks: on the ground / not found */
+    static bool s_checked;
+    static bool s_landed;
+    static int  s_last_alt;
+    if (strcmp(s_id, id) != 0) {
+        strlcpy(s_id, id, sizeof(s_id));
+        s_airborne = s_grounded_first = s_checked = s_landed = false;
+        s_last_alt = 0;
+    }
+    bool in_air = ac != NULL && !ac->on_ground && ac->alt_baro_ft > 0;
+    char title[64], msg[160];
+    if (!s_checked) {
+        s_checked = true;
+        s_grounded_first = !in_air;
+    }
+    if (in_air) {
+        if (!s_airborne && s_grounded_first) {
+            snprintf(title, sizeof(title), "esp32flight: %s took off", id);
+            const route_info_t *rt = routes_get_cached(ac->callsign);
+            if (rt != NULL && rt->valid && rt->destination.city[0]) {
+                snprintf(msg, sizeof(msg), "%s is in the air, heading for %s (%s).", id,
+                         rt->destination.city,
+                         rt->destination.iata[0] ? rt->destination.iata : rt->destination.icao);
+            } else {
+                snprintf(msg, sizeof(msg), "%s is in the air.", id);
+            }
+            notify_send(title, msg);
+            ui_notice(msg);
+        }
+        s_airborne = true;
+        s_landed = false;
+        s_last_alt = ac->alt_baro_ft;
+        return;
+    }
+    bool landed = s_airborne && !s_landed &&
+                  ((ac != NULL && ac->on_ground) || (ac == NULL && s_last_alt < 2500));
+    if (landed) {
+        s_landed = true;
+        s_airborne = false;
+        s_grounded_first = true;   /* a next leg's take-off counts again */
+        snprintf(title, sizeof(title), "esp32flight: %s landed", id);
+        snprintf(msg, sizeof(msg), ac != NULL ? "%s has landed." :
+                 "%s has landed (lost from coverage on final approach).", id);
+        notify_send(title, msg);
+        ui_notice(msg);
+    }
+}
+
+static volatile double s_x_lat, s_x_lon;
+
+static void extras_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        double lat = s_x_lat, lon = s_x_lon;
+        int64_t t0 = esp_timer_get_time();
+        extras_poll(lat, lon);
+        sky_poll(lat, lon);
+        ships_poll(lat, lon);
+        airspace_poll(lat, lon);
+        int64_t ms = (esp_timer_get_time() - t0) / 1000;
+        if (ms > 10000) {
+            ESP_LOGI(TAG, "extras cycle took %d ms", (int)ms);
+        }
+        vTaskDelay(pdMS_TO_TICKS(CONFIG_CANFLIGHT_POLL_SECONDS * 1000));
+    }
+}
+
+static void extras_task_start(void)
+{
+    static bool started;
+    if (started) {
+        return;
+    }
+    /* stack in PSRAM: internal RAM is scarce, and these modules never
+     * write to flash (the airspace store runs in its own task) */
+#ifdef APKFLIGHT
+    started = xTaskCreate(extras_task, "extras", 10240, NULL, 3, NULL) == pdPASS;
+#else
+    started = xTaskCreatePinnedToCoreWithCaps(extras_task, "extras", 10240, NULL, 3, NULL,
+                                              0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
+#endif
+    if (!started) {
+        ESP_LOGE(TAG, "extras task create failed");
+    }
+}
+
 static void flight_task(void *arg)
 {
     if (settings_get()->wifi_ssid[0]) {
@@ -630,6 +781,7 @@ static void flight_task(void *arg)
         ui_set_home(lat, lon);
         lvgl_port_unlock();
     }
+    airspace_preload(lat, lon);   /* stored outlines show at once */
 
     static char metar_station[5];
     airports_nearest(lat, lon, metar_station);
@@ -705,7 +857,12 @@ static void flight_task(void *arg)
         /* Fetch wide enough to fill the entire 1024x600 map rectangle (corners
          * are ~2.15x the vertical radius_nm span); services below stay scoped
          * to the configured radius_nm while Radar and Ambient draw full-screen. */
-        int fetch_radius_nm = (int)(radius_nm * 2.15f + 0.99f);
+        /* A wide area over a busy region can outgrow the download buffer
+         * (the reply gets cut and fails to parse); then fall back to the
+         * plain radius for 30 minutes instead of showing an empty sky. */
+        static int64_t s_wide_off_until_ms;
+        bool wide = settings_get()->wide_traffic && tick_ms >= s_wide_off_until_ms;
+        int fetch_radius_nm = wide ? (int)(radius_nm * 2.15f + 0.99f) : radius_nm;
         if (fetch_radius_nm > 250) {
             fetch_radius_nm = 250;
         }
@@ -715,6 +872,14 @@ static void flight_task(void *arg)
         /* Aircraft first: everything else (weather, layers, update check)
          * runs after the fetch + render, so it can never delay positions. */
         esp_err_t err = flight_fetch_nearby(lat, lon, fetch_radius_nm, list);
+        if (err != ESP_OK && fetch_radius_nm > radius_nm) {
+            err = flight_fetch_nearby(lat, lon, radius_nm, list);
+            if (err == ESP_OK) {
+                ESP_LOGW(TAG, "wide fetch (%d nm) failed, %d nm works: wide traffic off for 30 min",
+                         fetch_radius_nm, radius_nm);
+                s_wide_off_until_ms = tick_ms + 30 * 60 * 1000;
+            }
+        }
         /* Track mode (one flight anywhere, e.g. family on board): when it
          * is in the air the screen shows only that flight, otherwise the
          * normal sky with a note in the header. A miss is re-asked once a
@@ -735,6 +900,7 @@ static void flight_task(void *arg)
                     } else {
                         s_track_next_ms = tick_ms + 60000;
                     }
+                    track_events(tc->track_id, s_track_found ? &tac : NULL);
                 }
                 tracking = s_track_found;
             } else {
@@ -797,7 +963,7 @@ static void flight_task(void *arg)
             int pending = 0;
             for (int i = 0; i < top; i++) {
                 const aircraft_t *ac = &list->ac[i];
-                if (ac->callsign[0] == '\0' || !flight_is_airline(ac)) {
+                if (ac->callsign[0] == '\0') {
                     continue;
                 }
                 /* evict cached routes the current geometry refutes */
@@ -833,8 +999,7 @@ static void flight_task(void *arg)
             int lookups = 0;
             for (int i = 0; i < top && lookups < MAX_ROUTE_LOOKUPS_PER_CYCLE; i++) {
                 const char *cs = list->ac[i].callsign;
-                if (cs[0] != '\0' && flight_is_airline(&list->ac[i]) &&
-                    routes_get_cached(cs) == NULL) {
+                if (cs[0] != '\0' && routes_get_cached(cs) == NULL) {
                     routes_fetch(cs, list->ac[i].lat, list->ac[i].lon, list->ac[i].has_pos,
                                  list->ac[i].track_deg, list->ac[i].gs_kts,
                                  list->ac[i].baro_rate_fpm);
@@ -1006,7 +1171,8 @@ static void flight_task(void *arg)
         /* Weather for the header, refreshed every 15 min */
         int64_t now_ms = esp_timer_get_time() / 1000;
         if (primed && (last_weather_ms < 0 || now_ms - last_weather_ms > 15 * 60 * 1000)) {
-            if (weather_fetch(lat, lon, &wx) == ESP_OK) {
+            bool wx_fetched = weather_fetch(lat, lon, &wx) == ESP_OK;
+            if (wx_fetched) {
                 /* Daylight saving: the home offset was only looked up at
                  * boot, so the clock stayed an hour off after the change
                  * until a restart. The weather answer carries today's
@@ -1047,23 +1213,20 @@ static void flight_task(void *arg)
                 dailystats_update(date, s_stats.unique, s_stats.max_alt_ft,
                                   (int)s_stats.max_gs_kt, (int)s_stats.max_dist_km);
             }
-            last_weather_ms = now_ms;
+            /* a failed fetch (Wi-Fi blip, API hiccup) retries in 2 min
+             * instead of leaving the header without weather for 15 */
+            last_weather_ms = wx_fetched ? now_ms : now_ms - 13 * 60 * 1000;
         }
         if (primed) {
-            extras_poll(lat, lon);
-            ships_poll(lat, lon);
-            airspace_poll(lat, lon);
+            /* the optional layers run in their own task: their first
+             * fetches (ISS elements, sondes, satellites) took 90 s on an
+             * S3 and the planes stood still meanwhile */
+            s_x_lat = lat;
+            s_x_lon = lon;
+            extras_task_start();
         }
 
-        /* Fixed-rate pacing anchored to tick_ms so short route/layer fetches
-         * do not drift the poll interval, with a 1 s breather floor after
-         * long cycles so APIs are never back-to-back hammered. */
-        int64_t elapsed_ms = esp_timer_get_time() / 1000 - tick_ms;
-        int64_t wait_ms = (int64_t)CONFIG_CANFLIGHT_POLL_SECONDS * 1000 - elapsed_ms;
-        if (wait_ms < 1000) {
-            wait_ms = 1000;
-        }
-        vTaskDelay(pdMS_TO_TICKS((uint32_t)wait_ms));
+        vTaskDelay(pdMS_TO_TICKS(CONFIG_CANFLIGHT_POLL_SECONDS * 1000));
     }
 }
 

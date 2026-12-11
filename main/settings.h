@@ -75,10 +75,25 @@ typedef struct {
     bool    local_merge;      /* local receiver plus internet aggregators */
     char    track_id[12];     /* flight to follow anywhere: callsign, reg or hex */
     bool    track_on;         /* track mode: the screen shows only that flight */
+    /* 0.4.8 (app blob v7 reads a v6 file as the prefix up to view_enabled) */
+    bool    view_enabled;     /* only traffic visible from a window */
+    int16_t view_az_from;     /* sector start, degrees true, clockwise to view_az_to */
+    int16_t view_az_to;
+    int8_t  view_min_elev;    /* degrees above the horizon (roofs, trees) */
+    bool    amb_no_labels;    /* sky screensaver: planes without callsign labels (#58) */
+    uint8_t view_mask;        /* views in the header cycle, bit = view, 0 = all (#63) */
+    /* 0.4.9 (app blob v8 reads a v7 file as the prefix up to smooth_motion) */
     bool    smooth_motion;    /* dead-reckon + blend aircraft positions between polls */
     bool    show_trails;      /* breadcrumb trails behind all aircraft on radar/ambient */
     bool    wake_display;     /* keep screen off until a plane enters wake_radius_nm */
     int     wake_radius_nm;   /* proximity radius (nm) that wakes the display */
+    bool    wide_traffic;     /* fetch and draw traffic across the whole map, not just radius_nm */
+    bool    map_airports;     /* tappable airport tags on the radar map and sky screensaver */
+    bool    sat_enabled;      /* naked-eye satellites (CelesTrak + on-device SGP4), pass pushes */
+    bool    aurora_enabled;   /* planetary K index (NOAA SWPC) and the aurora push */
+    char    apl_key[64];      /* airplanes.live API key (feeders), empty = source skipped */
+    bool    airspace_web;     /* airspace outlines also on the web panel map */
+    bool    airspace_amb;     /* airspace outlines also on the sky screensaver */
 } settings_t;
 
 /* Load from NVS (menuconfig values as first-boot defaults). Call once at

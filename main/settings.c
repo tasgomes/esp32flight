@@ -86,10 +86,23 @@ void settings_load(void)
     s_settings.local_merge = false;
     s_settings.track_id[0] = '\0';
     s_settings.track_on = false;
+    s_settings.view_enabled = false;
+    s_settings.view_az_from = 200;   /* a west-facing window */
+    s_settings.view_az_to = 340;
+    s_settings.view_min_elev = 3;
+    s_settings.amb_no_labels = false;
+    s_settings.view_mask = 0;
     s_settings.smooth_motion = false;
     s_settings.show_trails = false;
     s_settings.wake_display = false;
     s_settings.wake_radius_nm = 5;
+    s_settings.wide_traffic = true;
+    s_settings.map_airports = true;
+    s_settings.sat_enabled = false;
+    s_settings.aurora_enabled = false;
+    s_settings.apl_key[0] = '\0';
+    s_settings.airspace_web = true;
+    s_settings.airspace_amb = false;
     memset(s_settings.fav_name, 0, sizeof(s_settings.fav_name));
 
     nvs_handle_t h;
@@ -237,6 +250,24 @@ void settings_load(void)
     if (nvs_get_u8(h, "trackon", &b8) == ESP_OK) {
         s_settings.track_on = b8 != 0;
     }
+    if (nvs_get_u8(h, "view", &b8) == ESP_OK) {
+        s_settings.view_enabled = b8 != 0;
+    }
+    if (nvs_get_i32(h, "view_from", &m) == ESP_OK && m >= 0 && m < 360) {
+        s_settings.view_az_from = (int16_t)m;
+    }
+    if (nvs_get_i32(h, "view_to", &m) == ESP_OK && m >= 0 && m < 360) {
+        s_settings.view_az_to = (int16_t)m;
+    }
+    if (nvs_get_i32(h, "view_elev", &m) == ESP_OK && m >= 0 && m <= 60) {
+        s_settings.view_min_elev = (int8_t)m;
+    }
+    if (nvs_get_u8(h, "amb_nolbl", &b8) == ESP_OK) {
+        s_settings.amb_no_labels = b8 != 0;
+    }
+    if (nvs_get_u8(h, "viewmask", &b8) == ESP_OK) {
+        s_settings.view_mask = b8 & 0x1F;
+    }
     if (nvs_get_u8(h, "taf", &b8) == ESP_OK) {
         s_settings.taf_enabled = b8 != 0;
     }
@@ -280,6 +311,25 @@ void settings_load(void)
     int32_t wakerad = 0;
     if (nvs_get_i32(h, "wakerad", &wakerad) == ESP_OK && wakerad >= 1 && wakerad <= 250) {
         s_settings.wake_radius_nm = wakerad;
+    }
+    if (nvs_get_u8(h, "widetfc", &b8) == ESP_OK) {
+        s_settings.wide_traffic = b8 != 0;
+    }
+    if (nvs_get_u8(h, "mapapts", &b8) == ESP_OK) {
+        s_settings.map_airports = b8 != 0;
+    }
+    if (nvs_get_u8(h, "satvis", &b8) == ESP_OK) {
+        s_settings.sat_enabled = b8 != 0;
+    }
+    if (nvs_get_u8(h, "aurora", &b8) == ESP_OK) {
+        s_settings.aurora_enabled = b8 != 0;
+    }
+    get_str(h, "aplkey", s_settings.apl_key, sizeof(s_settings.apl_key));
+    if (nvs_get_u8(h, "aspweb", &b8) == ESP_OK) {
+        s_settings.airspace_web = b8 != 0;
+    }
+    if (nvs_get_u8(h, "aspamb", &b8) == ESP_OK) {
+        s_settings.airspace_amb = b8 != 0;
     }
     for (int f = 0; f < 3; f++) {
         char key[12], val[64] = "";
@@ -360,6 +410,12 @@ esp_err_t settings_save(void)
     nvs_set_u8(h, "lmerge", s_settings.local_merge ? 1 : 0);
     nvs_set_str(h, "trackid", s_settings.track_id);
     nvs_set_u8(h, "trackon", s_settings.track_on ? 1 : 0);
+    nvs_set_u8(h, "view", s_settings.view_enabled ? 1 : 0);
+    nvs_set_i32(h, "view_from", s_settings.view_az_from);
+    nvs_set_i32(h, "view_to", s_settings.view_az_to);
+    nvs_set_i32(h, "view_elev", s_settings.view_min_elev);
+    nvs_set_u8(h, "amb_nolbl", s_settings.amb_no_labels ? 1 : 0);
+    nvs_set_u8(h, "viewmask", s_settings.view_mask);
     nvs_set_u8(h, "taf", s_settings.taf_enabled ? 1 : 0);
     nvs_set_u8(h, "iss", s_settings.iss_enabled ? 1 : 0);
     nvs_set_u8(h, "sonde", s_settings.sonde_enabled ? 1 : 0);
@@ -377,6 +433,13 @@ esp_err_t settings_save(void)
     nvs_set_u8(h, "trails", s_settings.show_trails ? 1 : 0);
     nvs_set_u8(h, "wakedisp", s_settings.wake_display ? 1 : 0);
     nvs_set_i32(h, "wakerad", s_settings.wake_radius_nm);
+    nvs_set_u8(h, "widetfc", s_settings.wide_traffic ? 1 : 0);
+    nvs_set_u8(h, "mapapts", s_settings.map_airports ? 1 : 0);
+    nvs_set_u8(h, "satvis", s_settings.sat_enabled ? 1 : 0);
+    nvs_set_u8(h, "aurora", s_settings.aurora_enabled ? 1 : 0);
+    nvs_set_str(h, "aplkey", s_settings.apl_key);
+    nvs_set_u8(h, "aspweb", s_settings.airspace_web ? 1 : 0);
+    nvs_set_u8(h, "aspamb", s_settings.airspace_amb ? 1 : 0);
     for (int f = 0; f < 3; f++) {
         char key[12], val[64];
         snprintf(key, sizeof(key), "fav%d", f);

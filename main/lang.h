@@ -45,6 +45,11 @@ typedef struct {
     const char *retro_map_lbl;
     const char *smooth_motion_lbl;
     const char *trails_lbl;
+    const char *wide_traffic_lbl, *map_airports_lbl;
+    const char *sat_lbl, *aurora_lbl, *sat_more, *wind_aloft_fmt;
+    const char *asp_web_lbl, *asp_amb_lbl;
+    const char *sat_prefix, *rocket_stage;
+    const char *lbl_apl, *hint_apl;
     const char *wake_display_lbl, *wake_radius_lbl;
     const char *ladsb_use_lbl;
     const char *amb_style_lbl, *amb_style_opts;   /* screensaver style */
@@ -86,6 +91,9 @@ typedef struct {
     /* weather (WMO code description) */
     const char *pin_near_lbl, *amb_sched_lbl, *lmerge_lbl;
     const char *track_fmt, *track_wait_fmt, *track_lbl, *track_on_lbl;
+    const char *view_lbl, *view_from_lbl, *view_to_lbl, *view_elev_lbl;
+    const char *amb_lbl_lbl, *views_lbl, *fa_limit_lbl;
+    const char *view_names[5];
     const char *wx_clear, *wx_partly, *wx_overcast, *wx_fog, *wx_drizzle,
                *wx_rain, *wx_snow, *wx_showers, *wx_thunder;
 } lang_t;

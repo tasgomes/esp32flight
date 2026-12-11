@@ -1,6 +1,8 @@
 #include "flight_data.h"
+#include "types.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -137,6 +139,10 @@ static void parse_aircraft(const cJSON *jac, aircraft_t *ac)
     if ((j = cJSON_GetObjectItem(jac, "desc")) && cJSON_IsString(j)) {
         strlcpy(ac->type_desc, j->valuestring, sizeof(ac->type_desc));
     }
+    if (ac->type_desc[0] == '\0' && ac->type_icao[0] != '\0') {
+        /* only airplanes.live sends desc; DOC 8643 covers the rest */
+        types_lookup(ac->type_icao, ac->type_desc, sizeof(ac->type_desc));
+    }
     if ((j = cJSON_GetObjectItem(jac, "lat")) && cJSON_IsNumber(j)) {
         ac->lat = j->valuedouble;
         ac->has_pos = true;
@@ -211,6 +217,31 @@ static int cmp_by_dist(const void *a, const void *b)
     return (da > db) - (da < db);
 }
 
+/* Window view: only traffic you could see from a window. The bearing
+ * must fall in the from->to sector (clockwise, may wrap through north)
+ * and the aircraft must stand at least view_min_elev degrees above the
+ * horizon, Earth curvature included: at 100 km the curve hides ~780 m,
+ * which puts a low airliner below a 3 degree cut-off. Idea from the
+ * manderss99/esp32flight fork. */
+static bool in_window_view(const settings_t *st, const aircraft_t *ac)
+{
+    int from = ((st->view_az_from % 360) + 360) % 360;
+    int to = ((st->view_az_to % 360) + 360) % 360;
+    float dir = ac->dir_deg;
+    bool in_sector = from <= to ? (dir >= from && dir <= to)
+                                : (dir >= from || dir <= to);
+    if (!in_sector) {
+        return false;
+    }
+    double d_km = ac->dist_nm * 1.852;
+    if (d_km < 0.05) {
+        return true;   /* practically overhead */
+    }
+    double h_km = (ac->on_ground ? 0 : ac->alt_baro_ft) * 0.0003048
+                  - d_km * d_km / (2.0 * 6371.0);
+    return atan2(h_km, d_km) * 180.0 / M_PI >= st->view_min_elev;
+}
+
 static esp_err_t parse_point_response(const char *json, double lat, double lon,
                                        aircraft_list_t *out)
 {
@@ -257,6 +288,9 @@ static esp_err_t parse_point_response(const char *json, double lat, double lon,
             ((st->alt_min_ft > 0 && tmp.alt_baro_ft < st->alt_min_ft) ||
              (st->alt_max_ft > 0 && tmp.alt_baro_ft > st->alt_max_ft))) {
             continue;
+        }
+        if (st->view_enabled && !in_window_view(st, &tmp)) {
+            continue;   /* before the slot logic: hidden targets take no slots */
         }
         if (out->count < MAX_AIRCRAFT) {
             out->ac[out->count++] = tmp;
@@ -345,19 +379,28 @@ static void park_if_refused(int src, esp_err_t err, int64_t now_ms)
              src, status, (int)(hold_ms / 60000));
 }
 
-bool flight_adsblol_parked(void)
-{
-    return esp_timer_get_time() / 1000 < s_parked_until_ms[0];
-}
+/* airplanes.live (source 2) closed its open API in August 2026: it now
+ * answers only requests with a feeder's X-API-Key, and a feeder key is good
+ * for 7200 requests a day. Without a key it is skipped; with one it runs at
+ * most every 15 s (5760 a day) instead of every 8 s cycle. */
+#define APL_SRC        2
+#define APL_MIN_GAP_MS 15000
+static int64_t s_apl_last_ms = -APL_MIN_GAP_MS;
 
-void flight_adsblol_park(int hold_ms, const char *reason)
+static bool source_due(int i, int64_t now_ms)
 {
-    int64_t until = esp_timer_get_time() / 1000 + hold_ms;
-    if (until > s_parked_until_ms[0]) {
-        s_parked_until_ms[0] = until;
-        ESP_LOGW(TAG, "source 0 parked for %d min (%s)",
-                 hold_ms / 60000, reason ? reason : "backoff");
+    if (now_ms < s_parked_until_ms[i]) {
+        return false;
     }
+    if (i == APL_SRC) {
+        const char *key = settings_get()->apl_key;
+        if (key[0] == '\0' || now_ms - s_apl_last_ms < APL_MIN_GAP_MS) {
+            return false;
+        }
+        http_keepalive_set_header(APL_SRC, "X-API-Key", key);
+        s_apl_last_ms = now_ms;
+    }
+    return true;
 }
 
 /* Internet aggregators, in preference order, with the union pass. */
@@ -367,7 +410,7 @@ static esp_err_t fetch_internet(double lat, double lon, int radius_nm,
     /* adsb.fi: v3 is the current endpoint (v2 lat/lon is deprecated and
      * answers with the old "aircraft" key); it caps the radius at 250 nm,
      * the same as our settings. Personal, non-commercial use, 1 req/s.
-     * airplanes.live stays last and is parked after its first 403. */
+     * airplanes.live stays last and needs a key (see source_due). */
     static const char *src_fmt[N_SOURCES] = {
         "https://api.adsb.lol/v2/point/%.4f/%.4f/%d",
         "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d",
@@ -380,7 +423,7 @@ static esp_err_t fetch_internet(double lat, double lon, int radius_nm,
     int64_t now_ms = esp_timer_get_time() / 1000;
     esp_err_t err = ESP_FAIL;
     for (int i = 0; i < N_SOURCES; i++) {
-        if (now_ms < s_parked_until_ms[i]) {
+        if (!source_due(i, now_ms)) {
             continue;
         }
         char url[128];
@@ -398,13 +441,20 @@ static esp_err_t fetch_internet(double lat, double lon, int radius_nm,
              * often present elsewhere. */
             if (!s_first_fetch) {
                 aircraft_list_t *extra = heap_caps_malloc(sizeof(*extra), MALLOC_CAP_SPIRAM);
+                /* The union is a bonus: a dead or slow extra source must not
+                 * stall the whole cycle. 5 s for the pass, 4 s per request. */
+                int64_t union_start_ms = esp_timer_get_time() / 1000;
                 for (int j = 0; extra != NULL && j < N_SOURCES; j++) {
-                    if (j == i || now_ms < s_parked_until_ms[j]) {
+                    if (j == i || !source_due(j, now_ms)) {
                         continue;
+                    }
+                    if (esp_timer_get_time() / 1000 - union_start_ms > 5000) {
+                        ESP_LOGW(TAG, "union pass over its 5 s budget, skipping the rest");
+                        break;
                     }
                     char url2[128];
                     snprintf(url2, sizeof(url2), src_fmt[j], lat, lon, radius_nm);
-                    esp_err_t jerr = http_get_keepalive(j, url2, buf, FETCH_BUF_SIZE, NULL);
+                    esp_err_t jerr = http_get_keepalive_t(j, url2, buf, FETCH_BUF_SIZE, NULL, 4000);
                     park_if_refused(j, jerr, now_ms);
                     if (jerr != ESP_OK || parse_point_response(buf, lat, lon, extra) != ESP_OK) {
                         continue;
