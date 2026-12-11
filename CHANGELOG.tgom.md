@@ -2,6 +2,11 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.9+tgom.1-elecrow10` — 2026-12-11 13:57
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,452,992` bytes, sha256 `f8aac54a08`)
+- **Changes:**
+  - Merge upstream main (0.4.9 + 14 post-0.4.9 commits: OpenAIP vector-tile airspace, on-device SGP4 satellites/ISS, aurora alerts, winds aloft, window view filter, local DOC 8643 aircraft models, whole-map traffic & airport tag toggles, screensaver freeze fix, and adsb.lol routeset circuit breaker) while retaining tick_ms fixed-rate poll pacing and elecrow10 fork tooling
+
 ## `0.4.7+tgom.23-elecrow10` — 2026-12-06 10:06
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,317,776` bytes, sha256 `e94a47d23e`)
 - **Changes:**
