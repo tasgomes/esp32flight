@@ -2,6 +2,13 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.9+tgom.4-elecrow10` — 2026-12-11 22:28
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,464,672` bytes, sha256 `21e972e4ef`)
+- **Changes:**
+  - Replace wobbling Hermite motion estimator with continuous velocity + exponentially damped residual estimator (using gs_kts, seen_pos_s, track_deg, and deadbanded turn rate) at 20 Hz so straight flights stay dead straight and late polls never freeze
+  - Add sub-pixel bilinear aircraft sprite renderer (plane_gfx in theme.c) and floating-point map projection (tilemap_project_f) across Radar, Ambient Sky Map, and full-screen Route Map so aircraft glide at 0.1 px precision without discrete 1 px pops or shallow-angle staircasing
+  - Add segment-only trail-tip invalidation (trail_gfx_move_tip) to eliminate full-trail frame-drop stutter and sync Route Map poll updates with smoothed position
+
 ## `0.4.9+tgom.3-elecrow10` — 2026-12-11 19:18
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,459,840` bytes, sha256 `d3053fb4d5`)
 - **Changes:**
