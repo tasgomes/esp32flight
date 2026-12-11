@@ -2,6 +2,12 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.9+tgom.3-elecrow10` — 2026-12-11 19:18
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,459,840` bytes, sha256 `d3053fb4d5`)
+- **Changes:**
+  - Fix frozen aircraft in full-screen Route Map: update aircraft position, altitude color, trail, and footer progress live on every ADS-B poll without resetting manual pan/zoom
+  - Add 1 Hz dead-reckoning smooth motion for the plane icon and trail tip in the full-screen Route Map
+
 ## `0.4.9+tgom.2-elecrow10` — 2026-12-11 18:54
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,457,408` bytes, sha256 `d933cc92a3`)
 - **Changes:**
