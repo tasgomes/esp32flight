@@ -2,6 +2,12 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.9+tgom.2-elecrow10` — 2026-12-11 18:54
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,457,408` bytes, sha256 `d933cc92a3`)
+- **Changes:**
+  - Add tactical military helicopter sprite (img_mil_heli / FSPR_MIL_HELI) across Radar, Ambient Sky Map, Route Map, and Web UI
+  - Detect helicopters by ICAO type designator (EC35, AS32, EC45, H60, H47, NH90, etc.) and type description in addition to ADS-B A7 so military and category-less rotorcraft show helicopter icons instead of jet/glider icons
+
 ## `0.4.9+tgom.1-elecrow10` — 2026-12-11 13:57
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,452,992` bytes, sha256 `f8aac54a08`)
 - **Changes:**
