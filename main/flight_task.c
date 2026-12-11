@@ -1226,7 +1226,15 @@ static void flight_task(void *arg)
             extras_task_start();
         }
 
-        vTaskDelay(pdMS_TO_TICKS(CONFIG_CANFLIGHT_POLL_SECONDS * 1000));
+        /* Fixed-rate pacing anchored to tick_ms so short route/layer fetches
+         * do not drift the poll interval, with a 1 s breather floor after
+         * long cycles so APIs are never back-to-back hammered. */
+        int64_t elapsed_ms = esp_timer_get_time() / 1000 - tick_ms;
+        int64_t wait_ms = (int64_t)CONFIG_CANFLIGHT_POLL_SECONDS * 1000 - elapsed_ms;
+        if (wait_ms < 1000) {
+            wait_ms = 1000;
+        }
+        vTaskDelay(pdMS_TO_TICKS((uint32_t)wait_ms));
     }
 }
 
