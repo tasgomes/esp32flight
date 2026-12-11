@@ -14,8 +14,11 @@ void ui_map_open(const aircraft_t *ac, const route_info_t *rt);
 const char *ui_map_hex(void);
 
 /* Refresh aircraft position, altitude color, trail, and footer in-place
- * while the full-screen route map is open (preserves manual pan/zoom). */
-void ui_map_update(const aircraft_t *ac, const route_info_t *rt);
+ * while the full-screen route map is open (preserves manual pan/zoom).
+ * disp_lat/disp_lon/disp_trk provide the current smoothed position so polls
+ * never snap the plane forward/backward. */
+void ui_map_update(const aircraft_t *ac, const route_info_t *rt,
+                   double disp_lat, double disp_lon, float disp_trk);
 
 /* Smoothly reposition the aircraft icon and trail tip between ADS-B polls. */
 void ui_map_set_pos(double lat, double lon, float trk);

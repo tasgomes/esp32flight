@@ -55,13 +55,16 @@ LV_IMG_DECLARE(img_drone);
 static lv_obj_t *s_overlay;
 static lv_obj_t *s_trail_obj;
 static lv_obj_t *s_plane_obj;
+static plane_gfx_t s_plane_gfx;
 static lv_obj_t *s_plane_lbl;
 static lv_obj_t *s_footer_lbl;
 static lv_point_t s_path[PATH_PTS];
-static lv_point_t s_trail_pts[TRAIL_LEN];
-static int16_t    s_trail_alt[TRAIL_LEN];
+static lv_point_t s_trail_pts[TRAIL_LEN + 1];
+static int16_t    s_trail_alt[TRAIL_LEN + 1];
 static uint8_t    s_trail_n;
 static trail_gfx_t s_trail_gfx;
+static double     s_disp_lat, s_disp_lon;
+static float      s_disp_trk;
 static lv_img_dsc_t s_map_dsc, s_map_small_dsc;
 static uint8_t *s_map_data, *s_map_small_data;
 
@@ -187,18 +190,26 @@ static float world_scale(void)
     return kx < ky ? kx : ky;
 }
 
-static void project(double lat, double lon, lv_coord_t *x, lv_coord_t *y)
+static void project_f(double lat, double lon, double *x, double *y)
 {
     if (s_view_ok) {
-        int xx, yy;
-        tilemap_project(&s_view, lat, lon, &xx, &yy);
-        *x = (lv_coord_t)xx;
-        *y = (lv_coord_t)(yy + MAP_Y);
+        double fx, fy;
+        tilemap_project_f(&s_view, lat, lon, &fx, &fy);
+        *x = fx;
+        *y = fy + MAP_Y;
         return;
     }
     float k = world_scale();
-    *x = (lv_coord_t)(MAP_W / 2 + ((lon + 180.0) / 360.0 - 0.5) * WORLD_W * k);
-    *y = (lv_coord_t)(MAP_Y + MAP_H / 2 + ((90.0 - lat) / 180.0 - 0.5) * WORLD_H * k);
+    *x = MAP_W / 2.0 + ((lon + 180.0) / 360.0 - 0.5) * WORLD_W * k;
+    *y = MAP_Y + MAP_H / 2.0 + ((90.0 - lat) / 180.0 - 0.5) * WORLD_H * k;
+}
+
+static void project(double lat, double lon, lv_coord_t *x, lv_coord_t *y)
+{
+    double fx, fy;
+    project_f(lat, lon, &fx, &fy);
+    *x = (lv_coord_t)lround(fx);
+    *y = (lv_coord_t)lround(fy);
 }
 
 static lv_obj_t *marker(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, int d, lv_color_t color)
@@ -250,7 +261,7 @@ static void refresh_trail(void)
     static float tlat[TRAIL_LEN], tlon[TRAIL_LEN];
     int tn = trails_get_alt(s_ac.hex, tlat, tlon, s_trail_alt, TRAIL_LEN);
     int n = 0;
-    if (tn >= 2) {
+    if (tn >= 1) {
         lv_coord_t x, y;
         for (int k = 0; k < tn; k++) {
             project(tlat[k], tlon[k], &x, &y);
@@ -262,6 +273,16 @@ static void refresh_trail(void)
             s_trail_alt[n] = s_trail_alt[k];
             n++;
         }
+        if (settings_get()->smooth_motion && s_ac.has_pos && n > 0 && n <= TRAIL_LEN) {
+            project(s_disp_lat, s_disp_lon, &x, &y);
+            if (abs(x - s_trail_pts[n - 1].x) <= MAP_W / 2) {
+                s_trail_pts[n].x = x;
+                s_trail_pts[n].y = y;
+                s_trail_alt[n] = s_ac.on_ground ? -1
+                                                : (int16_t)(s_ac.alt_baro_ft > 0 ? s_ac.alt_baro_ft / 100 : 0);
+                n++;
+            }
+        }
     }
     s_trail_n = (uint8_t)n;
     s_trail_gfx.pts = s_trail_pts;
@@ -269,14 +290,28 @@ static void refresh_trail(void)
     trail_gfx_update(s_trail_obj, &s_trail_gfx, s_trail_n, 3, LV_OPA_COVER);
 }
 
+static const lv_img_dsc_t *route_plane_src(const aircraft_t *ac)
+{
+    switch (flight_sprite(ac)) {
+    case FSPR_HELI:     return &img_heli;
+    case FSPR_MIL_HELI: return &img_mil_heli;
+    case FSPR_SMALL:    return &img_small;
+    case FSPR_MIL:      return &img_mil;
+    case FSPR_GLIDER:   return &img_glider;
+    case FSPR_BALLOON:  return &img_balloon;
+    case FSPR_DRONE:    return &img_drone;
+    default:            return &img_plane;
+    }
+}
+
 static void refresh_plane_pos(double lat, double lon, float trk, bool update_style)
 {
     if (s_plane_obj == NULL || !s_ac.has_pos) {
         return;
     }
-    lv_coord_t x, y;
-    project(lat, lon, &x, &y);
-    bool visible = (x >= -14 && x <= MAP_W + 14 && y >= MAP_Y && y <= MAP_Y + MAP_H);
+    double fx, fy;
+    project_f(lat, lon, &fx, &fy);
+    bool visible = (fx >= -14.0 && fx <= MAP_W + 14.0 && fy >= MAP_Y && fy <= MAP_Y + MAP_H);
     if (!visible) {
         lv_obj_add_flag(s_plane_obj, LV_OBJ_FLAG_HIDDEN);
         if (s_plane_lbl != NULL) {
@@ -284,28 +319,19 @@ static void refresh_plane_pos(double lat, double lon, float trk, bool update_sty
         }
         return;
     }
-    if (update_style) {
-        switch (flight_sprite(&s_ac)) {
-        case FSPR_HELI:     lv_img_set_src(s_plane_obj, &img_heli); break;
-        case FSPR_MIL_HELI: lv_img_set_src(s_plane_obj, &img_mil_heli); break;
-        case FSPR_SMALL:    lv_img_set_src(s_plane_obj, &img_small); break;
-        case FSPR_MIL:      lv_img_set_src(s_plane_obj, &img_mil); break;
-        case FSPR_GLIDER:   lv_img_set_src(s_plane_obj, &img_glider); break;
-        case FSPR_BALLOON:  lv_img_set_src(s_plane_obj, &img_balloon); break;
-        case FSPR_DRONE:    lv_img_set_src(s_plane_obj, &img_drone); break;
-        default:            lv_img_set_src(s_plane_obj, &img_plane); break;
-        }
-        lv_obj_set_style_img_recolor(s_plane_obj,
-                                     alt_color(s_ac.alt_baro_ft, s_ac.on_ground), 0);
-        lv_obj_set_style_img_recolor_opa(s_plane_obj, LV_OPA_COVER, 0);
-    }
     flight_sprite_t spr = flight_sprite(&s_ac);
-    int16_t ang = (spr == FSPR_BALLOON || spr == FSPR_DRONE) ? 0 : (int16_t)(trk * 10);
-    lv_img_set_angle(s_plane_obj, ang);
-    lv_obj_set_pos(s_plane_obj, x - 14, y - 14);   /* UIZOOM keeps the 28px box */
-    lv_obj_clear_flag(s_plane_obj, LV_OBJ_FLAG_HIDDEN);
+    float ang = (spr == FSPR_BALLOON || spr == FSPR_DRONE) ? 0.0f : trk;
+    if (update_style) {
+        plane_gfx_set(s_plane_obj, &s_plane_gfx, route_plane_src(&s_ac),
+                      alt_color(s_ac.alt_baro_ft, s_ac.on_ground),
+                      (float)fx, (float)fy, ang, (float)UIZOOM(256) / 256.0f);
+    } else {
+        plane_gfx_move(s_plane_obj, &s_plane_gfx, (float)fx, (float)fy, ang);
+    }
 
     if (s_plane_lbl != NULL) {
+        lv_coord_t x = (lv_coord_t)lround(fx);
+        lv_coord_t y = (lv_coord_t)lround(fy);
         lv_coord_t lx = x + 8, ly = y - 24;
         if (lx > MAP_W - 70) lx = MAP_W - 70;
         if (lx < 0) lx = 0;
@@ -500,13 +526,12 @@ static void build_content(void)
     }
 
     if (ac->has_pos) {
-        s_plane_obj = lv_img_create(s_overlay);
-        lv_img_set_zoom(s_plane_obj, UIZOOM(256));
+        s_plane_obj = plane_gfx_create(s_overlay, &s_plane_gfx);
         if (!have_route) {
             s_plane_lbl = code_label(s_overlay, 0, MAP_Y,
                                      ac->callsign[0] ? ac->callsign : ac->hex, COL_PLANE);
         }
-        refresh_plane_pos(ac->lat, ac->lon, ac->track_deg, true);
+        refresh_plane_pos(s_disp_lat, s_disp_lon, s_disp_trk, true);
     }
 
     /* Footer */
@@ -633,6 +658,9 @@ void ui_map_open(const aircraft_t *ac, const route_info_t *rt)
         return;
     }
     s_ac = *ac;
+    s_disp_lat = ac->lat;
+    s_disp_lon = ac->lon;
+    s_disp_trk = ac->track_deg;
     s_have_route = rt != NULL && rt->valid;
     if (s_have_route) {
         s_rt = *rt;
@@ -671,7 +699,8 @@ const char *ui_map_hex(void)
     return (s_overlay != NULL && s_ac.hex[0] != '\0') ? s_ac.hex : NULL;
 }
 
-void ui_map_update(const aircraft_t *ac, const route_info_t *rt)
+void ui_map_update(const aircraft_t *ac, const route_info_t *rt,
+                   double disp_lat, double disp_lon, float disp_trk)
 {
     if (s_overlay == NULL || ac == NULL || strcmp(ac->hex, s_ac.hex) != 0) {
         return;
@@ -679,6 +708,9 @@ void ui_map_update(const aircraft_t *ac, const route_info_t *rt)
     bool gained_route = !s_have_route && rt != NULL && rt->valid;
     bool gained_pos = !s_ac.has_pos && ac->has_pos;
     s_ac = *ac;
+    s_disp_lat = disp_lat;
+    s_disp_lon = disp_lon;
+    s_disp_trk = disp_trk;
     if (gained_route) {
         s_rt = *rt;
         s_have_route = true;
@@ -694,7 +726,7 @@ void ui_map_update(const aircraft_t *ac, const route_info_t *rt)
         return;
     }
     refresh_trail();
-    refresh_plane_pos(s_ac.lat, s_ac.lon, s_ac.track_deg, true);
+    refresh_plane_pos(s_disp_lat, s_disp_lon, s_disp_trk, true);
     refresh_footer();
 }
 
@@ -703,6 +735,9 @@ void ui_map_set_pos(double lat, double lon, float trk)
     if (s_overlay == NULL || s_plane_obj == NULL || !s_ac.has_pos) {
         return;
     }
+    s_disp_lat = lat;
+    s_disp_lon = lon;
+    s_disp_trk = trk;
     refresh_plane_pos(lat, lon, trk, false);
     if (s_trail_n >= 2 && s_trail_obj != NULL) {
         lv_coord_t x, y;
@@ -710,9 +745,7 @@ void ui_map_set_pos(double lat, double lon, float trk)
         lv_point_t *tip = &s_trail_pts[s_trail_n - 1];
         if (abs(x - tip->x) + abs(y - tip->y) >= 2 &&
             abs(x - s_trail_pts[s_trail_n - 2].x) <= MAP_W / 2) {
-            tip->x = x;
-            tip->y = y;
-            trail_gfx_update(s_trail_obj, &s_trail_gfx, s_trail_n, 3, LV_OPA_COVER);
+            trail_gfx_move_tip(s_trail_obj, &s_trail_gfx, x, y);
         }
     }
 }
