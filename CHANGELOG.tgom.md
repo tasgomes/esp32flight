@@ -2,6 +2,12 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.9+tgom.5-elecrow10` — 2026-12-13 00:35
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,464,800` bytes, sha256 `910ce4c1f2`)
+- **Changes:**
+  - Strip trailing CR (CRLF) in types.c and airports.c so Windows-checked-out TSV files do not inject hidden line breaks that caused '...' truncation on flight overlay cards
+  - Switch Radar and Ambient Sky Map flight overlay card labels (title, route, stats) to LV_LABEL_LONG_WRAP so long airline/model/route strings wrap cleanly instead of cutting off
+
 ## `0.4.9+tgom.4-elecrow10` — 2026-12-11 22:28
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,464,672` bytes, sha256 `21e972e4ef`)
 - **Changes:**
