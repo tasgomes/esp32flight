@@ -2,6 +2,11 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.9+tgom.6-elecrow10` — 2026-12-16 23:12
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,464,928` bytes, sha256 `e5827c0adf`)
+- **Changes:**
+  - Reset an aircraft's trail on takeoff after spending >= 2 min on the ground so new departures start cleanly instead of extending the previous arrival trail (quick touch-and-gos still keep their pattern)
+
 ## `0.4.9+tgom.5-elecrow10` — 2026-12-13 00:35
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,464,800` bytes, sha256 `910ce4c1f2`)
 - **Changes:**
