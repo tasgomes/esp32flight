@@ -2,6 +2,14 @@
 
 Automated log of custom firmware builds for the **Elecrow CrowPanel Advanced 10.1 ESP32-P4 (`elecrow10`)**, updated on every generated `build-elecrow10/esp32flight.bin`.
 
+## `0.4.9+tgom.7-elecrow10` — 2026-12-20 17:50
+- **Binary:** `build-elecrow10/esp32flight.bin` (`2,473,568` bytes, sha256 `169ba06eb6`)
+- **Changes:**
+  - Keep aircraft gliding at full speed for 20 s between position updates (was 10 s) and age each fix by its fetch-to-render delay, so planes no longer slow down and then rush to catch up when the list refreshes
+  - Park an aircraft source that times out while another one answers (2 min, doubling up to 30 min) and skip it in the merge pass, instead of paying its 12 s timeout every cycle
+  - Cap route/airline lookups at 6 s per cycle and move weather, METAR/TAF and the update check to the extras task, so the next position fetch stays on its 8 s beat
+  - Pause the adsb.lol routeset lookup for 30 min on its first timeout instead of the third
+
 ## `0.4.9+tgom.6-elecrow10` — 2026-12-16 23:12
 - **Binary:** `build-elecrow10/esp32flight.bin` (`2,464,928` bytes, sha256 `e5827c0adf`)
 - **Changes:**
